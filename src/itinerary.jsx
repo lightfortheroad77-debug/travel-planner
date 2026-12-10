@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { 
   Plus, Palette, Pencil, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, 
   ArrowLeft, MoreHorizontal, MapPin, Route, CalendarPlus, Copy, Trash2, 
-  Lightbulb, Clock3, LocateFixed 
+  Lightbulb, Clock3, LocateFixed, GripVertical 
 } from 'lucide-react';
 import { 
   supabase, blankActivity, clock, dayBase, dayCount, dayTitle, eventSort, 
@@ -269,6 +269,92 @@ export function Overview(ctx) {
   const [adding, setAdding] = useState(null);
   const [palette, setPalette] = useState(null);
 
+  // Swap two days: drag a tile's grip onto another tile, or tap the grip to pick a day.
+  const [drag, setDrag] = useState(null);
+  const [picker, setPicker] = useState(null);
+  const [pickTarget, setPickTarget] = useState('');
+  const [swapping, setSwapping] = useState(false);
+  const dragRef = useRef(null);
+  const ghostRef = useRef(null);
+
+  useEffect(() => () => { if (dragRef.current) cancelAnimationFrame(dragRef.current.raf); }, []);
+
+  async function swapDays(a, b) {
+    if (!a || !b || a === b || swapping) return;
+    setSwapping(true);
+    try {
+      const { error } = await supabase.rpc('swap_trip_days', { p_trip_id: trip.id, p_day_a: a, p_day_b: b });
+      if (error) {
+        const missing = error.code === 'PGRST202' || /swap_trip_days/.test(error.message || '');
+        toast(missing ? 'Swapping days needs a one-time database update in Supabase before it can work.' : error.message);
+        return;
+      }
+      await refresh();
+      toast(`Swapped Day ${a} and Day ${b}.`);
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setSwapping(false);
+    }
+  }
+
+  function dayAt(x, y) {
+    const card = document.elementFromPoint(x, y)?.closest?.('[data-day]');
+    return card ? Number(card.dataset.day) : null;
+  }
+
+  function updateDrag() {
+    const d = dragRef.current;
+    if (!d || !d.moved) return;
+    if (ghostRef.current) ghostRef.current.style.transform = `translate(${d.x + 14}px, ${d.y + 14}px)`;
+    const over = dayAt(d.x, d.y);
+    const target = over && over !== d.from ? over : null;
+    if (target !== d.over) { d.over = target; setDrag({ from: d.from, over: target }); }
+  }
+
+  function autoScroll() {
+    const d = dragRef.current;
+    if (!d) return;
+    const edge = 110, h = window.innerHeight;
+    let dy = 0;
+    if (d.y < edge) dy = -Math.ceil((edge - d.y) / 7);
+    else if (d.y > h - edge) dy = Math.ceil((d.y - (h - edge)) / 7);
+    if (dy) { window.scrollBy(0, dy); updateDrag(); }
+    d.raf = requestAnimationFrame(autoScroll);
+  }
+
+  function startDrag(e, n) {
+    if (swapping || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    e.preventDefault();
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+    dragRef.current = { from: n, startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY, moved: false, over: null, raf: 0 };
+  }
+
+  function moveDrag(e) {
+    const d = dragRef.current;
+    if (!d) return;
+    d.x = e.clientX; d.y = e.clientY;
+    if (!d.moved) {
+      if (Math.hypot(d.x - d.startX, d.y - d.startY) < 8) return;
+      d.moved = true;
+      setPalette(null); setEditing(null); setAdding(null);
+      setDrag({ from: d.from, over: null });
+      d.raf = requestAnimationFrame(autoScroll);
+    }
+    updateDrag();
+  }
+
+  function endDrag(cancelled) {
+    const d = dragRef.current;
+    if (!d) return;
+    cancelAnimationFrame(d.raf);
+    dragRef.current = null;
+    setDrag(null);
+    if (cancelled) return;
+    if (!d.moved) { setPickTarget(''); setPicker(d.from); return; }
+    if (d.over) swapDays(d.from, d.over);
+  }
+
   const today = todayIndex(trip);
   const days = tripDays(trip);
 
@@ -298,7 +384,7 @@ export function Overview(ctx) {
 
   return (
     <div className="stack spacious">
-      <SectionTitle title="Trip overview" sub="Overnight cities · Tap a day title to open its itinerary" />
+      <SectionTitle title="Trip overview" sub="Overnight cities · Tap a day title to open it · Drag the grip to swap two days" />
 
       {/* Horizontal Card Day Jumper Bar */}
       <div className="day-jumper-bar" role="navigation" aria-label="Day quick jump">
@@ -340,9 +426,25 @@ export function Overview(ctx) {
                 <article
                   id={`overview-day-${n}`}
                   key={n}
-                  className={`day-card ${toneColors[meta?.color || 'none']} ${focused === n ? 'focused' : ''} ${!isCardExpanded ? 'collapsed' : ''}`}
+                  data-day={n}
+                  className={`day-card ${toneColors[meta?.color || 'none']} ${focused === n ? 'focused' : ''} ${!isCardExpanded ? 'collapsed' : ''} ${drag?.from === n ? 'drag-source' : ''} ${drag?.over === n ? 'drop-target' : ''}`}
                 >
+                  {drag?.over === n && <div className="swap-hint">Swap with Day {drag.from}</div>}
                   <div className="day-top">
+                    <button
+                      type="button"
+                      className="icon-button drag-handle"
+                      title="Drag onto another day to swap, or tap to choose a day"
+                      aria-label={`Swap Day ${n} with another day`}
+                      onPointerDown={e => startDrag(e, n)}
+                      onPointerMove={moveDrag}
+                      onPointerUp={() => endDrag(false)}
+                      onPointerCancel={() => endDrag(true)}
+                      onContextMenu={e => e.preventDefault()}
+                      onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setPickTarget(''); setPicker(n); } }}
+                    >
+                      <GripVertical size={18} />
+                    </button>
                     <button className="day-title-button" onClick={() => goDay(n)}>
                       <span className="muted tiny">
                         Day {n} · {shortDate(d.date)}
@@ -425,6 +527,34 @@ export function Overview(ctx) {
           </div>
         </section>
       ))}
+
+      {drag && (
+        <div className="drag-ghost" ref={ghostRef} style={{ transform: `translate(${(dragRef.current?.x ?? 0) + 14}px, ${(dragRef.current?.y ?? 0) + 14}px)` }}>
+          <GripVertical size={15} /> Day {drag.from} · {dayTitle(data, drag.from)}
+        </div>
+      )}
+
+      {picker && (
+        <Modal title={`Swap Day ${picker} with another day`} onClose={() => setPicker(null)}>
+          <div className="stack">
+            <p className="muted small">The two days trade titles, notes, colours and activities. Dates and accommodation stay where they are.</p>
+            <Field label="Swap with">
+              <Select
+                value={pickTarget}
+                onChange={setPickTarget}
+                options={[{ value: '', label: 'Choose a day' }, ...days.filter(d => d.n !== picker).map(d => {
+                  const title = data.trip_days.find(x => x.day_number === d.n)?.title;
+                  return { value: String(d.n), label: `Day ${d.n} · ${shortDate(d.date)}${title ? ` · ${title}` : ''}` };
+                })]}
+              />
+            </Field>
+            <div className="row end">
+              <Btn onClick={() => setPicker(null)}>Cancel</Btn>
+              <Btn kind="primary" disabled={!pickTarget || swapping} onClick={() => { const a = picker, b = Number(pickTarget); setPicker(null); swapDays(a, b); }}>Swap days</Btn>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }
