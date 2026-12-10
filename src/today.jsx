@@ -79,8 +79,8 @@ export function Today(ctx) {
 
   // Things still to reserve
   const toReserve = [
-    ...data.stays.filter(s => s.reservation_status === 'to_reserve').map(s => ({ key: `s-${s.id}`, label: 'Stay', title: s.name, sortKey: s.check_in, open: () => setPage('info') })),
-    ...data.activities.filter(a => a.reservation_status === 'to_reserve' && a.day_number).map(a => ({ key: `a-${a.id}`, label: `Day ${a.day_number}`, title: a.title, sortKey: offsetDate(trip.start_date, a.day_number - 1), open: () => goDay(a.day_number) }))
+    ...data.stays.filter(s => s.reservation_status === 'to_reserve').map(s => ({ key: `s-${s.id}`, label: 'Stay', title: s.name, sortKey: s.check_in, open: () => setPage('info'), mark: () => save('stays', { reservation_status: 'reserved' }, s.id) })),
+    ...data.activities.filter(a => a.reservation_status === 'to_reserve' && a.day_number).map(a => ({ key: `a-${a.id}`, label: `Day ${a.day_number}`, title: a.title, sortKey: offsetDate(trip.start_date, a.day_number - 1), open: () => goDay(a.day_number), mark: () => save('activities', { reservation_status: 'reserved' }, a.id) }))
   ].sort((a, b) => a.sortKey.localeCompare(b.sortKey));
 
   // Packing
@@ -98,7 +98,8 @@ export function Today(ctx) {
     <section className="card today-list">
       <div className="row between today-list-head"><h3>To reserve</h3><span className="flag warning">{toReserve.length} left</span></div>
       {toReserve.slice(0, 4).map(r => (
-        <div className="today-row" key={r.key}>
+        <div className="today-row today-task" key={r.key}>
+          <input type="checkbox" checked={false} disabled={busy} onChange={r.mark} aria-label={`Mark "${r.title}" as reserved`} />
           <button type="button" className="today-row-main" onClick={r.open}>
             <span className="today-row-time">{r.label}</span>
             <span className="today-row-text"><strong>{r.title}</strong></span>
