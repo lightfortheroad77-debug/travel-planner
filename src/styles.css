@@ -193,3 +193,6 @@ input[type=date]::-webkit-date-and-time-value{text-align:left}
 .today-task{gap:12px;cursor:pointer;padding:6px 0}
 .today-task input[type=checkbox]{width:22px;height:22px;min-width:22px;margin:0}
 .today-more{padding:8px 0 6px}
+/* Draw the tick box ourselves: the app's base checkbox style renders as nothing on iOS */
+.today-task input[type=checkbox]{-webkit-appearance:none;appearance:none;width:24px;height:24px;min-width:24px;border:2px solid #98a2b3;border-radius:7px;background:#fff;margin:0}
+.today-task input[type=checkbox]:active{background:#dfe9f6;border-color:#2f5f9e}
