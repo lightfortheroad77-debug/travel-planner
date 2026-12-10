@@ -127,6 +127,10 @@ create table if not exists public.expenses (
   rate_to_base numeric(22,10) not null check(rate_to_base>0),
   amount_base numeric(15,2) generated always as (round(amount_original * rate_to_base,2)) stored,
   notes text not null default '', created_at timestamptz not null default now(),
+  -- amount_original is the full committed cost. paid_original is the part actually paid so far;
+  -- null means paid in full, 0 means nothing paid yet.
+  paid_original numeric(15,2) check(paid_original is null or (paid_original >= 0 and paid_original <= amount_original)),
+  paid_base numeric(15,2) generated always as (round(coalesce(paid_original,amount_original) * rate_to_base,2)) stored,
   foreign key(trip_id,category_id) references public.expense_categories(trip_id,id)
 );
 

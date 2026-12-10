@@ -113,3 +113,18 @@
     font-size: 16px !important;
   }
 }
+
+/* Expenses: committed vs paid out */
+.progress.dual{position:relative}
+.progress.dual>div{position:absolute;left:0;top:0}
+.progress.dual>.committed{background:#b9c9e3}
+.progress.dual>.paid{background:#4f6fa3}
+.paid-split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.paid-split>div{display:flex;align-items:center;gap:7px;min-width:0;flex-wrap:wrap}
+.paid-split strong{font-size:1rem;white-space:nowrap;margin-left:auto}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block;flex-shrink:0}
+.dot.paid{background:#4f6fa3}
+.dot.committed{background:#b9c9e3}
+.owed{color:#a66413}
+.notice.danger{background:#fef3f2;border-color:#f5cdcd}
+.danger-zone{border-color:#f5cdcd}

@@ -154,7 +154,7 @@ export default function App(){
       if(error)throw error;
       if(allowUndo){
         const cleanRow={...row};
-        if(table==='expenses')delete cleanRow.amount_base;
+        if(table==='expenses'){delete cleanRow.amount_base;delete cleanRow.paid_base;}
         setUndoRecord({table,row:cleanRow});
       }
       await refresh(table);
@@ -179,8 +179,25 @@ export default function App(){
     return true
   },[tripId,loadTrips,toast]);
 
+  const deleteTrip=useCallback(async()=>{
+    const id=tripId;
+    if(!id)return false;
+    setBusy(true);
+    try{
+      const {data:gone,error}=await supabase.from('trips').delete().eq('id',id).select('id');
+      if(error)throw error;
+      if(!gone?.length)throw Error('The trip was not deleted. Please refresh and try again.');
+      setUndoRecord(null);
+      const list=await loadTrips();
+      setTripId(list.find(t=>t.id!==id)?.id||'');
+      setPage('overview');
+      toast('Trip deleted.');
+      return true;
+    }catch(e){toast(e.message);return false}finally{setBusy(false)}
+  },[tripId,loadTrips,toast]);
+
   const goDay=n=>{setDay(n);setFocused(n);setPage('day');window.scrollTo({top:0,behavior:'smooth'})};
-  const ctx={trip:current,data,save,saveMany,remove,refresh,updateTrip,toast,goDay,busy,setPage,day,setDay,focused,setFocused,tripId};
+  const ctx={trip:current,data,save,saveMany,remove,refresh,updateTrip,deleteTrip,toast,goDay,busy,setPage,day,setDay,focused,setFocused,tripId};
 
   if(!enabled)return <div className="setup-screen"><h1>Travel Dashboard</h1><p>The app is ready for a Supabase connection.</p></div>;
   if(session===undefined)return <div className="loading">Loading account…</div>;
