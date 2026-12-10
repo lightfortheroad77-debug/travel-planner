@@ -1,7 +1,7 @@
 import React,{useEffect,useState} from 'react';
 import { Plus,Trash2,ChevronDown,ChevronRight,SlidersHorizontal,Wallet,Check } from 'lucide-react';
 import { supabase,money,shortDate } from './lib.js';
-import { Btn,Field,SectionTitle,Select,Modal,Empty,confirmAsk } from './ui.jsx';
+import { Btn,Field,SectionTitle,Select,Modal,Empty,confirmAsk,useLinger } from './ui.jsx';
 
 // Committed = the full cost of something booked or bought.
 // Paid out = the part of it that has actually left your account (e.g. a deposit).
@@ -74,6 +74,7 @@ export function Expenses(ctx){
     if(await save('expenses',payload,editing==='new'?null:editing))setEditing(null);
   }
   const markPaid=e=>save('expenses',{paid_original:null},e.id);
+  const [leaving,linger]=useLinger(1100);
 
   function startBudgets(){setBudgetDraft(Object.fromEntries(cats.map(c=>[c.id,String(c.budget_base)])));setBudgetEdit(true)}
   async function saveBudgets(){
@@ -138,9 +139,9 @@ export function Expenses(ctx){
 
     {view==='unpaid'&&<div className="stack compact">
       <div className="row between"><h3 className="group-label">Still to pay</h3><strong className="num owed">{money(owed,base)}</strong></div>
-      {unpaid.length>0&&<div className="group">{unpaid.map(e=><article className="pay-row" key={e.id}>
+      {unpaid.length>0&&<div className="group">{unpaid.map(e=><article className={`pay-row ${leaving[e.id]?`row-${leaving[e.id]}`:''}`} key={e.id}>
         <button className="expense-list-row" onClick={()=>startExpense(e)}><span><strong>{e.title}</strong><small className="muted">Paid {money(paidOf(e),base)} of {money(committedOf(e),base)}</small></span><strong className="owed">{money(owedOf(e),base)}</strong><ChevronRight size={18}/></button>
-        <div className="row end"><Btn onClick={()=>markPaid(e)}><Check size={16}/> Mark fully paid</Btn></div>
+        <div className="row end">{leaving[e.id]?<><span className="flag good paid-flag"><Check size={14}/> Paid in full</span><button type="button" className="text-button" onClick={()=>linger(e.id,()=>markPaid(e))}>Undo</button></>:<Btn onClick={()=>linger(e.id,()=>markPaid(e))}><Check size={16}/> Mark fully paid</Btn>}</div>
       </article>)}</div>}
       {!unpaid.length&&<Empty text="Nothing outstanding. Everything recorded has been paid in full."/>}
     </div>}

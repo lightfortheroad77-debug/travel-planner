@@ -73,7 +73,49 @@ export function MapButton({ activity }) {
 
 // Round tick for "mark this done" rows.
 export function Tick({ on, label, ...rest }) {
-  return <button type="button" className={`tick ${on ? 'on' : ''}`} role="checkbox" aria-checked={!!on} aria-label={label} title={label} {...rest}><Check size={15} strokeWidth={3.2} /></button>;
+  // "pop" plays only when the tick turns on while you watch, not for ticks already on at page load.
+  const was = useRef(!!on);
+  const [pop, setPop] = useState(false);
+  useEffect(() => {
+    if (on && !was.current) setPop(true);
+    if (!on) setPop(false);
+    was.current = !!on;
+  }, [on]);
+  return <button type="button" className={`tick ${on ? 'on' : ''} ${pop ? 'pop' : ''}`} role="checkbox" aria-checked={!!on} aria-label={label} title={label} {...rest}><Check size={15} strokeWidth={3.2} /></button>;
+}
+
+// For rows that leave the list once ticked. The row first shows its new state, then slides away,
+// and only then is the change saved. Tapping again during that moment cancels it.
+// Returns [phases, run]: phases[id] is 'held' or 'leaving'; run(id, commit) starts or cancels.
+export function useLinger(hold = 950, leave = 280) {
+  const [phases, setPhases] = useState({});
+  const live = useRef({});     // id -> timer
+  const waiting = useRef({});  // id -> commit function not yet run
+  useEffect(() => () => {
+    // Leaving the page early: save whatever was still waiting.
+    Object.values(live.current).forEach(window.clearTimeout);
+    Object.values(waiting.current).forEach(fn => { try { fn(); } catch {} });
+  }, []);
+  const drop = id => setPhases(p => { const n = { ...p }; delete n[id]; return n; });
+  function run(id, commit) {
+    if (id in waiting.current) {
+      window.clearTimeout(live.current[id]);
+      delete live.current[id]; delete waiting.current[id];
+      drop(id);
+      return;
+    }
+    waiting.current[id] = commit;
+    setPhases(p => ({ ...p, [id]: 'held' }));
+    live.current[id] = window.setTimeout(() => {
+      setPhases(p => ({ ...p, [id]: 'leaving' }));
+      live.current[id] = window.setTimeout(async () => {
+        const fn = waiting.current[id];
+        delete live.current[id]; delete waiting.current[id];
+        try { await fn?.(); } finally { drop(id); }
+      }, leave);
+    }, hold);
+  }
+  return [phases, run];
 }
 
 // The "more" button. On phones the choices slide up as a sheet, like every other pop-up;

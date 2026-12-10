@@ -173,7 +173,9 @@ input[type=checkbox]:disabled{opacity:.5}
 .main-shell{min-width:0;flex:1}
 .topbar{min-height:64px;padding:10px var(--gutter);display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--paper);border-bottom:1px solid var(--line)}
 .trip-header{display:flex;align-items:center;gap:14px;min-width:0}
-.trip-switch{font-family:var(--font-display);font-size:1.35rem!important;font-weight:700!important;border:0!important;min-height:44px!important;box-shadow:none!important;max-width:340px;width:auto!important;padding:0 30px 0 0!important;background-color:transparent!important;background-position:right 4px center!important;text-overflow:ellipsis}
+.trip-switch{display:inline-flex;align-items:center;gap:6px;min-height:44px;max-width:340px;min-width:0;border:0;background:none;padding:0 8px 0 0;border-radius:10px;font-family:var(--font-display);font-size:1.35rem;font-weight:700;color:var(--ink);text-align:left}
+.trip-switch>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trip-switch>svg{color:var(--ink-3);flex-shrink:0}
 .topbar-actions{display:flex;align-items:center;gap:10px;flex-shrink:0}
 .content{padding:28px var(--gutter) 80px;max-width:1080px;margin:0 auto}
 .loading{margin:22vh auto;max-width:600px;padding:24px;text-align:center;color:var(--ink-3);font-family:var(--font-display);font-size:1.3rem;font-weight:600}
@@ -454,7 +456,7 @@ input[type=checkbox]:disabled{opacity:.5}
   .sidebar{display:none}
   h2{font-size:1.75rem}
   .topbar{min-height:56px;padding:4px 6px 4px var(--gutter)}
-  .trip-switch{font-size:1.3rem!important;max-width:calc(100vw - 96px)}
+  .trip-switch{font-size:1.3rem;max-width:calc(100vw - 96px)}
   .content{padding:18px var(--gutter) calc(var(--bottom-nav-h) + 40px)}
   .bottom-nav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:120;background:var(--paper);border-top:1px solid var(--line);padding:0 4px env(safe-area-inset-bottom,0px);height:var(--bottom-nav-h)}
   .bottom-nav button{flex:1;min-width:0;border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--ink-3);font-size:.7rem;font-weight:600;padding:0}
@@ -499,3 +501,22 @@ body:has(.modal-backdrop) .snackbars{bottom:auto;top:calc(10px + env(safe-area-i
 .more-list>button.danger{color:var(--bad)}
 .more-list>button.danger svg{color:var(--bad)}
 .menu-sheet>button svg{width:20px;height:20px}
+/* Trip list */
+.trip-list>button{justify-content:space-between;min-height:62px}
+.trip-list-text{display:flex;flex-direction:column;gap:1px;min-width:0}
+.trip-list-text strong{font-family:var(--font-display);font-size:1.2rem;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trip-list-text small{color:var(--ink-3);font-weight:400}
+.trip-list>button.active>svg{color:var(--brand)}
+/* Ticking feedback: the tick pops, the row shows its new state, then folds away */
+.tick{transition:background-color .15s,border-color .15s}
+.tick.pop{animation:tick-pop .32s cubic-bezier(.3,1.6,.5,1)}
+@keyframes tick-pop{0%{transform:scale(.7)}60%{transform:scale(1.18)}100%{transform:scale(1)}}
+.row-held{background:var(--good-soft)}
+.row-held .tick{animation:tick-pop .32s cubic-bezier(.3,1.6,.5,1)}
+.row-leaving{background:var(--good-soft);overflow:hidden;animation:row-out .28s ease-in forwards}
+@keyframes row-out{from{max-height:140px;opacity:1}to{max-height:0;min-height:0;padding-top:0;padding-bottom:0;opacity:0}}
+.today-row.row-held,.today-row.row-leaving{margin:0 -8px 0 -16px;padding-left:16px;padding-right:8px}
+.paid-flag{gap:5px;align-self:center;font-size:.84rem;padding:5px 11px}
+.check-with-content{cursor:pointer}
+.row-held.undo,.row-leaving.undo{background:var(--sunken)}
+.trip-list>.more-divider~button{justify-content:flex-start}

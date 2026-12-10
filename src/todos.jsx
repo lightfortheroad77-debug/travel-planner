@@ -1,13 +1,16 @@
 import React, { useState } from 'react';
 import { Plus, Pencil, Trash2, EyeOff, Eye, CalendarDays } from 'lucide-react';
 import { shortDate, dayTitle, tripDays } from './lib.js';
-import { Btn, Field, SectionTitle, Select, Empty, Progress, Modal, Tick, ActionMenu, confirmAsk } from './ui.jsx';
+import { Btn, Field, SectionTitle, Select, Empty, Progress, Modal, Tick, ActionMenu, confirmAsk, useLinger } from './ui.jsx';
 
 const blank = { title: '', notes: '', due_date: '', assignee_id: '', linked_day: '', linked_activity_id: '', completed: false };
 
 export function Todos(ctx) {
   const { data, trip, save, remove, goDay, setPage, refresh, toast } = ctx;
   const [filter, setFilter] = useState('open');
+  // In the Open and Done filters a ticked row leaves the list, so it lingers first.
+  const [leaving, linger] = useLinger();
+  const toggle = (key, commit) => filter === 'all' ? commit() : linger(key, commit);
   const [editing, setEditing] = useState(null);
   const [draft, setDraft] = useState(blank);
   const [editAuto, setEditAuto] = useState(null);
@@ -110,10 +113,10 @@ export function Todos(ctx) {
             {visibleManual.map(t => {
               const linkedDay = data.activities.find(a => a.id === t.linked_activity_id)?.day_number || t.linked_day;
               return (
-                <div className="group-row top" key={t.id}>
-                  <Tick on={t.completed} label={t.completed ? `Mark "${t.title}" as not done` : `Mark "${t.title}" as done`} onClick={() => save('tasks', { completed: !t.completed }, t.id)} />
+                <div className={`group-row top ${leaving[t.id] ? `row-${leaving[t.id]} ${t.completed ? 'undo' : ''}` : ''}`} key={t.id}>
+                  <Tick on={leaving[t.id] ? !t.completed : t.completed} label={t.completed ? `Mark "${t.title}" as not done` : `Mark "${t.title}" as done`} onClick={() => toggle(t.id, () => save('tasks', { completed: !t.completed }, t.id))} />
                   <button type="button" className="row-main" onClick={() => beginTask(t)} title="Edit to-do">
-                    <strong className={t.completed ? 'strike' : ''}>{t.title}</strong>
+                    <strong className={(leaving[t.id] ? !t.completed : t.completed) ? 'strike' : ''}>{t.title}</strong>
                     {t.notes && <span className="muted small clamp">{t.notes}</span>}
                     {(t.due_date || t.assignee_id) && (
                       <span className="todo-meta">
@@ -142,10 +145,10 @@ export function Todos(ctx) {
           <div className="group todo-group">
             {visibleAuto.map(t => (
               <React.Fragment key={t.key}>
-                <div className="group-row top">
-                  <Tick on={t.done} disabled={filter === 'hidden'} label={t.done ? `Mark "${t.row.title || t.row.name}" as not reserved` : `Mark "${t.row.title || t.row.name}" as reserved`} onClick={() => changeAuto(t, !t.done)} />
+                <div className={`group-row top ${leaving[t.key] ? `row-${leaving[t.key]} ${t.done ? 'undo' : ''}` : ''}`}>
+                  <Tick on={leaving[t.key] ? !t.done : t.done} disabled={filter === 'hidden'} label={t.done ? `Mark "${t.row.title || t.row.name}" as not reserved` : `Mark "${t.row.title || t.row.name}" as reserved`} onClick={() => toggle(t.key, () => changeAuto(t, !t.done))} />
                   <button type="button" className="row-main" onClick={() => editAuto === t.key ? setEditAuto(null) : beginAuto(t)} title="Add a due date, person or note">
-                    <strong className={t.done ? 'strike' : ''}>{t.title}</strong>
+                    <strong className={(leaving[t.key] ? !t.done : t.done) ? 'strike' : ''}>{t.title}</strong>
                     <span className="todo-meta">
                       <span>{t.source === 'activity' ? `Day ${t.day_number}` : `Stay in ${t.row.base_city}`}</span>
                       {t.pref?.due_date && (t.done ? <span>Due {shortDate(t.pref.due_date)}</span> : due(t.pref.due_date))}

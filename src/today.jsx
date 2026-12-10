@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { MapPin, Route, ChevronRight, Plus } from 'lucide-react';
 import { todayIndex, dayCount, dayBase, dayTitle, shortDate, offsetDate, eventSort, clock, mapHref, money } from './lib.js';
-import { Btn, Status } from './ui.jsx';
+import { Btn, Status, Tick, useLinger } from './ui.jsx';
 import { committedOf, paidOf, owedOf } from './expenses.jsx';
 
 // Current date and time in the trip's time zone.
@@ -36,7 +36,8 @@ function Stat({ label, value, sub, tone, onClick }) {
 }
 
 export function Today(ctx) {
-  const { trip, data, goDay, setPage, setIntent, save, busy } = ctx;
+  const { trip, data, goDay, setPage, setIntent, save, toast } = ctx;
+  const [leaving, linger] = useLinger();
 
   // Re-render each minute so "up next" keeps pace with the clock.
   const [, setTick] = useState(0);
@@ -59,6 +60,14 @@ export function Today(ctx) {
   const openTasks = data.tasks.filter(t => !t.completed).sort((a, b) => (a.due_date || '9999').localeCompare(b.due_date || '9999'));
   const overdue = openTasks.filter(t => t.due_date && t.due_date < date).length;
 
+  // Ticking saves the change, then offers Undo in the message bar.
+  async function finishTask(t) {
+    if (await save('tasks', { completed: true }, t.id)) toast(`Done: ${t.title}`, 'info', { label: 'Undo', run: () => save('tasks', { completed: false }, t.id) });
+  }
+  async function finishReserve(r) {
+    if (await save(r.table, { reservation_status: 'reserved' }, r.id)) toast(`Reserved: ${r.title}`, 'info', { label: 'Undo', run: () => save(r.table, { reservation_status: 'to_reserve' }, r.id) });
+  }
+
   // Open manual to-dos, most pressing first: overdue or due today, then linked to today, then by due date.
   const linkedToday = t => !!n && (t.linked_day === n || data.activities.some(a => a.id === t.linked_activity_id && a.day_number === n));
   const urgency = t => (t.due_date && t.due_date <= date) || linkedToday(t) ? 0 : 1;
@@ -68,10 +77,10 @@ export function Today(ctx) {
     <section className="card today-list">
       <div className="row between today-list-head"><h3>To-dos</h3><button type="button" className="text-button" onClick={() => setPage('todos')}>All to-dos <ChevronRight size={14} /></button></div>
       {taskList.slice(0, 5).map(t => (
-        <label className="today-row today-task" key={t.id}>
-          <input type="checkbox" checked={false} disabled={busy} onChange={() => save('tasks', { completed: true }, t.id)} aria-label={`Mark "${t.title}" as done`} />
-          <span className="today-row-text"><strong>{t.title}</strong>{dueLabel(t) && <small className={t.due_date && t.due_date < date ? 'danger' : 'muted'}>{dueLabel(t)}</small>}</span>
-        </label>
+        <div className={`today-row today-task ${leaving[t.id] ? `row-${leaving[t.id]}` : ''}`} key={t.id} onClick={() => linger(t.id, () => finishTask(t))}>
+          <Tick on={!!leaving[t.id]} label={leaving[t.id] ? `Keep "${t.title}" open` : `Mark "${t.title}" as done`} onClick={e => { e.stopPropagation(); linger(t.id, () => finishTask(t)); }} />
+          <span className="today-row-text"><strong className={leaving[t.id] ? 'strike' : ''}>{t.title}</strong>{dueLabel(t) && <small className={t.due_date && t.due_date < date ? 'danger' : 'muted'}>{dueLabel(t)}</small>}</span>
+        </div>
       ))}
       {taskList.length > 5 && <span className="muted tiny today-more">+ {taskList.length - 5} more in To-dos</span>}
     </section>
@@ -79,8 +88,8 @@ export function Today(ctx) {
 
   // Things still to reserve
   const toReserve = [
-    ...data.stays.filter(s => s.reservation_status === 'to_reserve').map(s => ({ key: `s-${s.id}`, label: 'Stay', title: s.name, sortKey: s.check_in, open: () => setPage('info'), mark: () => save('stays', { reservation_status: 'reserved' }, s.id) })),
-    ...data.activities.filter(a => a.reservation_status === 'to_reserve' && a.day_number).map(a => ({ key: `a-${a.id}`, label: `Day ${a.day_number}`, title: a.title, sortKey: offsetDate(trip.start_date, a.day_number - 1), open: () => goDay(a.day_number), mark: () => save('activities', { reservation_status: 'reserved' }, a.id) }))
+    ...data.stays.filter(s => s.reservation_status === 'to_reserve').map(s => ({ key: `s-${s.id}`, label: 'Stay', title: s.name, sortKey: s.check_in, open: () => setPage('info'), table: 'stays', id: s.id })),
+    ...data.activities.filter(a => a.reservation_status === 'to_reserve' && a.day_number).map(a => ({ key: `a-${a.id}`, label: `Day ${a.day_number}`, title: a.title, sortKey: offsetDate(trip.start_date, a.day_number - 1), open: () => goDay(a.day_number), table: 'activities', id: a.id }))
   ].sort((a, b) => a.sortKey.localeCompare(b.sortKey));
 
   // Packing
@@ -98,11 +107,11 @@ export function Today(ctx) {
     <section className="card today-list">
       <div className="row between today-list-head"><h3>To reserve</h3><span className="flag warning">{toReserve.length} left</span></div>
       {toReserve.slice(0, 4).map(r => (
-        <div className="today-row today-task" key={r.key}>
-          <input type="checkbox" checked={false} disabled={busy} onChange={r.mark} aria-label={`Mark "${r.title}" as reserved`} />
+        <div className={`today-row today-task ${leaving[r.key] ? `row-${leaving[r.key]}` : ''}`} key={r.key}>
+          <Tick on={!!leaving[r.key]} label={leaving[r.key] ? `Keep "${r.title}" as still to reserve` : `Mark "${r.title}" as reserved`} onClick={() => linger(r.key, () => finishReserve(r))} />
           <button type="button" className="today-row-main" onClick={r.open}>
             <span className="today-row-time">{r.label}</span>
-            <span className="today-row-text"><strong>{r.title}</strong></span>
+            <span className="today-row-text"><strong className={leaving[r.key] ? 'strike' : ''}>{r.title}</strong>{leaving[r.key] && <small className="muted">Reserved</small>}</span>
           </button>
           <ChevronRight size={16} className="muted" aria-hidden="true" />
         </div>
