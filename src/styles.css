@@ -190,3 +190,6 @@ input[type=date]::-webkit-date-and-time-value{text-align:left}
 .progress.dual>span.committed{background:#b9c9e3}
 .progress.dual>span.paid{background:#4f6fa3}
 .today-add{min-height:48px;font-size:.9rem}
+.today-task{gap:12px;cursor:pointer;padding:6px 0}
+.today-task input[type=checkbox]{width:22px;height:22px;min-width:22px;margin:0}
+.today-more{padding:8px 0 6px}

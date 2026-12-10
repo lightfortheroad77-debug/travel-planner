@@ -36,7 +36,7 @@ function Stat({ label, value, sub, tone, onClick }) {
 }
 
 export function Today(ctx) {
-  const { trip, data, goDay, setPage, setIntent } = ctx;
+  const { trip, data, goDay, setPage, setIntent, save, busy } = ctx;
 
   // Re-render each minute so "up next" keeps pace with the clock.
   const [, setTick] = useState(0);
@@ -58,6 +58,24 @@ export function Today(ctx) {
   // To-dos
   const openTasks = data.tasks.filter(t => !t.completed).sort((a, b) => (a.due_date || '9999').localeCompare(b.due_date || '9999'));
   const overdue = openTasks.filter(t => t.due_date && t.due_date < date).length;
+
+  // Open manual to-dos, most pressing first: overdue or due today, then linked to today, then by due date.
+  const linkedToday = t => !!n && (t.linked_day === n || data.activities.some(a => a.id === t.linked_activity_id && a.day_number === n));
+  const urgency = t => (t.due_date && t.due_date <= date) || linkedToday(t) ? 0 : 1;
+  const taskList = [...openTasks].sort((a, b) => urgency(a) - urgency(b));
+  const dueLabel = t => !t.due_date ? (linkedToday(t) ? 'For today' : '') : t.due_date < date ? `Overdue · ${shortDate(t.due_date)}` : t.due_date === date ? 'Due today' : `Due ${shortDate(t.due_date)}`;
+  const tasksCard = taskList.length > 0 && (
+    <section className="card today-list">
+      <div className="row between today-list-head"><h3>To-dos</h3><button type="button" className="text-button" onClick={() => setPage('todos')}>All to-dos <ChevronRight size={14} /></button></div>
+      {taskList.slice(0, 5).map(t => (
+        <label className="today-row today-task" key={t.id}>
+          <input type="checkbox" checked={false} disabled={busy} onChange={() => save('tasks', { completed: true }, t.id)} aria-label={`Mark "${t.title}" as done`} />
+          <span className="today-row-text"><strong>{t.title}</strong>{dueLabel(t) && <small className={t.due_date && t.due_date < date ? 'danger' : 'muted'}>{dueLabel(t)}</small>}</span>
+        </label>
+      ))}
+      {taskList.length > 5 && <span className="muted tiny today-more">+ {taskList.length - 5} more in To-dos</span>}
+    </section>
+  );
 
   // Things still to reserve
   const toReserve = [
@@ -139,6 +157,7 @@ export function Today(ctx) {
           </section>
         )}
 
+        {tasksCard}
         {stats}
         {reserveCard}
         <Btn className="today-add" onClick={() => { setIntent('add-expense'); setPage('expenses'); }}><Plus size={16} /> Add expense</Btn>
@@ -150,6 +169,7 @@ export function Today(ctx) {
           <h2>{toGo === 1 ? 'Leaving tomorrow' : `${toGo} days to go`}</h2>
           <span className="muted tiny">Before you fly: what still needs doing</span>
         </div>
+        {tasksCard}
         {reserveCard}
         {stats}
         <button type="button" className="card today-progress" onClick={() => setPage('packing')}>
@@ -166,6 +186,7 @@ export function Today(ctx) {
           <h2>Trip complete</h2>
           <span className="muted tiny">A last look at what is still open</span>
         </div>
+        {tasksCard}
         {stats}
         {budgetCard}
         <Btn className="today-add" onClick={() => setPage('overview')}>Open itinerary <ChevronRight size={15} /></Btn>
