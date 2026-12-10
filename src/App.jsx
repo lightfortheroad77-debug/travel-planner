@@ -1,6 +1,6 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import { CalendarDays,Lightbulb,ClipboardList,Luggage,Gift,Wallet,Settings2,LogOut,Plus,Plane,Menu,ChevronLeft,CheckCircle2 } from 'lucide-react';
-import { enabled,supabase,tables,defaultExpenseCats,defaultPackingCats,todayIndex,currencies,zones } from './lib.js';
+import { enabled,supabase,tables,defaultExpenseCats,defaultPackingCats,todayIndex,dayCount,currencies,zones } from './lib.js';
 import { Btn,Field,Modal } from './ui.jsx';
 import { Overview,DayView,Ideas } from './itinerary.jsx';
 import { TripInfo } from './tripinfo.jsx';
@@ -11,6 +11,12 @@ import { Expenses } from './expenses.jsx';
 
 const nav=[{id:'overview',label:'Overview',Icon:CalendarDays},{id:'ideas',label:'Ideas',Icon:Lightbulb},{id:'todos',label:'To-dos',Icon:ClipboardList},{id:'packing',label:'Packing',Icon:Luggage},{id:'souvenirs',label:'Souvenirs',Icon:Gift},{id:'expenses',label:'Expenses',Icon:Wallet},{id:'info',label:'Trip Info',Icon:Settings2}];
 const blank=Object.fromEntries(tables.map(t=>[t,[]]));
+// Remember where you were, so a page reload (e.g. after switching apps on a phone) returns to the same place.
+const VIEW_KEY='travel-dashboard:view';
+function readView(){try{const v=JSON.parse(window.localStorage.getItem(VIEW_KEY)||'null');if(v&&typeof v==='object')return{tripId:typeof v.tripId==='string'?v.tripId:'',page:nav.some(n=>n.id===v.page)||v.page==='day'?v.page:'overview',day:Number.isInteger(v.day)&&v.day>0?v.day:null}}catch{}return{tripId:'',page:'overview',day:null}}
+// Keep the same session object while the signed-in user is unchanged. Supabase re-announces the
+// session whenever the tab regains focus; treating that as a new sign-in reloaded the whole screen.
+const sameUser=next=>prev=>prev&&next&&prev.user?.id===next.user?.id?prev:next;
 
 function Auth(){
   const [mode,setMode]=useState('login'),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
@@ -42,15 +48,16 @@ function NewTrip({session,onCreate,onCancel}){
 }
 
 export default function App(){
-  const [session,setSession]=useState(undefined),[trips,setTrips]=useState([]),[tripId,setTripId]=useState(''),[tripsLoading,setTripsLoading]=useState(true),[tripsLoadedForUser,setTripsLoadedForUser]=useState(''),[tripsError,setTripsError]=useState(''),[data,setData]=useState(blank),[page,setPage]=useState('overview'),[day,setDay]=useState(1),[focused,setFocused]=useState(1),[creating,setCreating]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState(null),[undoRecord,setUndoRecord]=useState(null);
+  const restored=useRef(undefined);if(restored.current===undefined)restored.current=readView();
+  const [session,setSession]=useState(undefined),[trips,setTrips]=useState([]),[tripId,setTripId]=useState(()=>restored.current?.tripId||''),[tripsLoading,setTripsLoading]=useState(true),[tripsLoadedForUser,setTripsLoadedForUser]=useState(''),[tripsError,setTripsError]=useState(''),[data,setData]=useState(blank),[page,setPage]=useState(()=>restored.current?.page||'overview'),[day,setDay]=useState(1),[focused,setFocused]=useState(1),[creating,setCreating]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState(null),[undoRecord,setUndoRecord]=useState(null);
   const activeTripRef=useRef('');
   activeTripRef.current=tripId;
 
   useEffect(()=>{
     if(!enabled)return;
     let mounted=true;
-    supabase.auth.getSession().then(({data})=>{if(mounted)setSession(data.session||null)});
-    const {data:sub}=supabase.auth.onAuthStateChange((_event,s)=>setSession(s||null));
+    supabase.auth.getSession().then(({data})=>{if(mounted)setSession(sameUser(data.session||null))});
+    const {data:sub}=supabase.auth.onAuthStateChange((_event,s)=>setSession(sameUser(s||null)));
     return()=>{mounted=false;sub.subscription.unsubscribe()}
   },[]);
 
@@ -114,13 +121,21 @@ export default function App(){
 
   const current=trips.find(t=>t.id===tripId);
 
+  const hasTrip=!!current;
   useEffect(()=>{
-    if(current){
-      const n=todayIndex(current);
-      setFocused(n||1);
-      setDay(n||1);
-    }
-  },[tripId]);
+    if(!current)return;
+    const r=restored.current;
+    restored.current=null;
+    if(r&&r.tripId===tripId&&r.day&&r.day<=dayCount(current)){setFocused(r.day);setDay(r.day);return}
+    const n=todayIndex(current);
+    setFocused(n||1);
+    setDay(n||1);
+  },[tripId,hasTrip]);
+
+  useEffect(()=>{
+    if(!tripId)return;
+    try{window.localStorage.setItem(VIEW_KEY,JSON.stringify({tripId,page,day}))}catch{}
+  },[tripId,page,day]);
 
   const toast=useCallback((message)=>setNotice({message}),[]);
 

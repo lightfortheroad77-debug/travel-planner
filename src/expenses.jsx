@@ -179,6 +179,7 @@ export function Expenses(ctx){
       </div>}
       <Field label="Date" help="When you booked or paid."><input type="date" value={v.spent_on} onChange={e=>setV(p=>({...p,spent_on:e.target.value}))}/></Field>
       <Field label="Notes (optional)"><textarea rows="2" value={v.notes} onChange={e=>setV(p=>({...p,notes:e.target.value}))} placeholder="e.g. balance due at check-in"/></Field>
+      {!formValid&&<small className="muted">{!v.title.trim()?'Add a name at the top to save.':!v.category_id?'Choose a category to save.':!(total>0)?'Enter the total cost to save.':!(rate>0)?'Enter an exchange rate to save.':'Enter how much has been paid so far to save.'}</small>}
       <div className="row between">
         <div>{editing!=='new'&&<Btn kind="danger-button" onClick={async()=>{if(window.confirm(`Delete ${v.title}?`)&&await remove('expenses',data.expenses.find(e=>e.id===editing)||v))setEditing(null)}}><Trash2 size={15}/> Delete</Btn>}</div>
         <div className="row"><Btn onClick={()=>setEditing(null)}>Cancel</Btn><Btn kind="primary" disabled={!formValid} onClick={commitExpense}>Save expense</Btn></div>
