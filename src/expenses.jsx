@@ -6,9 +6,9 @@ import { Btn,Field,SectionTitle,Select,Modal,Empty } from './ui.jsx';
 // Committed = the full cost of something booked or bought.
 // Paid out = the part of it that has actually left your account (e.g. a deposit).
 // paid_original is null when the expense is paid in full.
-const committedOf=e=>Number(e.amount_base||0);
-const paidOf=e=>e.paid_base==null?committedOf(e):Number(e.paid_base);
-const owedOf=e=>Math.max(0,committedOf(e)-paidOf(e));
+export const committedOf=e=>Number(e.amount_base||0);
+export const paidOf=e=>e.paid_base==null?committedOf(e):Number(e.paid_base);
+export const owedOf=e=>Math.max(0,committedOf(e)-paidOf(e));
 const paymentModes=[{value:'full',label:'Paid in full'},{value:'part',label:'Partly paid (e.g. deposit)'},{value:'none',label:'Not paid yet'}];
 
 function DualProgress({committed,paid,total}){
@@ -23,7 +23,7 @@ function OwedFlag({e,base}){
 }
 
 export function Expenses(ctx){
-  const {trip,data,save,remove,setPage,tripId}=ctx;
+  const {trip,data,save,remove,setPage,tripId,intent,setIntent}=ctx;
   const cats=[...data.expense_categories].sort((a,b)=>a.position-b.position);
   const base=trip.budget_currency;
   const currencyList=[{value:base,label:base},...data.trip_rates.filter(r=>r.currency_code!==base).map(r=>({value:r.currency_code,label:r.currency_code}))];
@@ -58,6 +58,9 @@ export function Expenses(ctx){
       setV({...e,amount_original:String(e.amount_original),rate_to_base:String(e.rate_to_base),pay_mode:mode,paid_input:mode==='part'?String(e.paid_original):''});
     }else setV({title:'',category_id:categoryId||cats[0]?.id||'',spent_on:localDate,currency_code:base,amount_original:'',rate_to_base:'1',notes:'',pay_mode:'full',paid_input:''});
   }
+
+  // Opened from the Today screen's "Add expense" button.
+  useEffect(()=>{if(intent==='add-expense'){setIntent(null);startExpense()}},[intent]);
 
   const total=Number(v?.amount_original)||0,rate=Number(v?.rate_to_base)||0,partPaid=Number(v?.paid_input);
   const partValid=v?.pay_mode!=='part'||(v.paid_input!==''&&Number.isFinite(partPaid)&&partPaid>0&&partPaid<total);

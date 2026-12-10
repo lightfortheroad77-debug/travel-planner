@@ -500,7 +500,7 @@ export function Packing(ctx) {
         onClick={() => openAddModal()}
         style={{
           position: 'fixed',
-          bottom: '24px',
+          bottom: 'calc(24px + var(--bottom-nav-h, 0px))',
           right: '24px',
           width: '52px',
           height: '52px',
