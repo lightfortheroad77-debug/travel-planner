@@ -455,7 +455,7 @@ export function Overview(ctx) {
                     </button>
 
                     <div className="day-icons">
-                      <ActionMenu label={`Options for Day ${n}`} items={[
+                      <ActionMenu label={`Options for Day ${n}`} title={dayTitle(data, n) === `Day ${n}` ? `Day ${n}` : `Day ${n}: ${dayTitle(data, n)}`} items={[
                         { label: 'Add activity', icon: <Plus size={17} />, onClick: () => { setExpanded(p => ({ ...p, [n]: true })); setAdding(n); setEditing(null); setPalette(null); } },
                         { label: 'Edit title and times', icon: <Pencil size={16} />, onClick: () => { setExpanded(p => ({ ...p, [n]: true })); setEditing(n); setAdding(null); setPalette(null); } },
                         { label: 'Change colour', icon: <Palette size={16} />, onClick: () => { setExpanded(p => ({ ...p, [n]: true })); setPalette(n); setEditing(null); setAdding(null); } },
@@ -594,7 +594,7 @@ export function EventCard({ ctx, event }) {
 
         <div className="event-actions">
           <MapButton activity={event} />
-          <ActionMenu items={[
+          <ActionMenu label={`Options for ${event.title}`} title={event.title} items={[
             { label: 'Duplicate', icon: <Copy size={15} />, onClick: duplicate },
             { label: 'Send to Ideas', icon: <Lightbulb size={15} />, onClick: sendIdea },
             { label: 'Delete', icon: <Trash2 size={15} />, danger: true, onClick: del }
@@ -752,7 +752,7 @@ export function Ideas(ctx) {
                 </button>
                 <div className="row">
                   <MapButton activity={a} />
-                  <ActionMenu items={[
+                  <ActionMenu label={`Options for ${a.title}`} title={a.title} items={[
                     { label: 'Delete', icon: <Trash2 size={15} />, danger: true, onClick: async () => { if (await confirmAsk(`Delete "${a.title}"?`)) remove('activities', a); } }
                   ]} />
                 </div>

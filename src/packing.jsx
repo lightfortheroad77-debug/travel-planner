@@ -187,7 +187,7 @@ export function Packing(ctx) {
           sub={totalItems ? `${totalPacked} of ${totalItems} packed` : 'Nothing on the list yet'}
           action={
             <div className="row">
-              <ActionMenu label="Bags and categories" items={[
+              <ActionMenu label="Bags and categories" title="Organise packing" items={[
                 { label: 'Bags', icon: <Luggage size={16} />, onClick: () => setNewBagModalOpen(true) },
                 { label: 'Categories', icon: <FolderPlus size={16} />, onClick: () => setNewCatModalOpen(true) }
               ]} />

@@ -123,7 +123,7 @@ export function Todos(ctx) {
                     )}
                   </button>
                   <div className="row-actions">
-                    <ActionMenu label={`Options for "${t.title}"`} items={[
+                    <ActionMenu label={`Options for "${t.title}"`} title={t.title} items={[
                       { label: 'Edit', icon: <Pencil size={16} />, onClick: () => beginTask(t) },
                       linkedDay ? { label: `Open Day ${linkedDay}`, icon: <CalendarDays size={16} />, onClick: () => goDay(linkedDay) } : null,
                       { label: 'Delete', icon: <Trash2 size={16} />, danger: true, onClick: async () => { if (await confirmAsk(`Delete "${t.title}"?`)) remove('tasks', t); } }
@@ -157,7 +157,7 @@ export function Todos(ctx) {
                     {filter === 'hidden' ? (
                       <Btn kind="ghost" onClick={() => savePref(t, { hidden: false })}><Eye size={17} /> Show</Btn>
                     ) : (
-                      <ActionMenu label={`Options for "${t.title}"`} items={[
+                      <ActionMenu label={`Options for "${t.title}"`} title={t.title} items={[
                         { label: t.source === 'activity' ? `Open Day ${t.day_number}` : 'Open accommodation', icon: <CalendarDays size={16} />, onClick: () => { if (t.source === 'activity') goDay(t.day_number); else setPage('info'); } },
                         { label: 'Due date, person, note', icon: <Pencil size={16} />, onClick: () => beginAuto(t) },
                         { label: 'Hide from this list', icon: <EyeOff size={16} />, onClick: () => savePref(t, { hidden: true }) }

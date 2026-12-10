@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { MoreHorizontal, MapPin, Route, X, Check } from 'lucide-react';
 import { mapHref, clock, parseTime } from './lib.js';
 
@@ -75,25 +76,52 @@ export function Tick({ on, label, ...rest }) {
   return <button type="button" className={`tick ${on ? 'on' : ''}`} role="checkbox" aria-checked={!!on} aria-label={label} title={label} {...rest}><Check size={15} strokeWidth={3.2} /></button>;
 }
 
-export function ActionMenu({ items, label = 'More actions' }) {
+// The "more" button. On phones the choices slide up as a sheet, like every other pop-up;
+// on wider screens they open as a small menu that flips upward when there is no room below.
+export function ActionMenu({ items, label = 'More actions', title }) {
   const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState('menu');
+  const [up, setUp] = useState(false);
   const ref = useRef(null);
+  const shown = items.filter(Boolean);
+
+  function toggle() {
+    if (open) { setOpen(false); return; }
+    const phone = window.matchMedia('(max-width: 780px)').matches;
+    setMode(phone ? 'sheet' : 'menu');
+    if (!phone && ref.current) {
+      const box = ref.current.getBoundingClientRect();
+      setUp(window.innerHeight - box.bottom < shown.length * 44 + 24 && box.top > window.innerHeight - box.bottom);
+    }
+    setOpen(true);
+  }
+
   useEffect(() => {
-    if (!open) return;
+    if (!open || mode !== 'menu') return;
     const close = e => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
     const esc = e => { if (e.key === 'Escape') setOpen(false); };
     document.addEventListener('pointerdown', close);
     document.addEventListener('keydown', esc);
     return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', esc); };
-  }, [open]);
-  const shown = items.filter(Boolean);
+  }, [open, mode]);
+
+  const choose = i => { setOpen(false); i.onClick(); };
+
   return (
     <div className="menu-anchor" ref={ref}>
-      <button type="button" className="icon-button" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(v => !v)}><MoreHorizontal size={21} /></button>
-      {open && (
-        <div className="floating-menu" role="menu">
-          {shown.map((i, k) => <button type="button" role="menuitem" className={i.danger ? 'danger' : ''} key={k} onClick={() => { setOpen(false); i.onClick(); }}>{i.icon}{i.label}</button>)}
+      <button type="button" className="icon-button" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} onClick={toggle}><MoreHorizontal size={21} /></button>
+      {open && mode === 'menu' && (
+        <div className={`floating-menu ${up ? 'up' : ''}`} role="menu">
+          {shown.map((i, k) => <button type="button" role="menuitem" className={i.danger ? 'danger' : ''} key={k} onClick={() => choose(i)}>{i.icon}{i.label}</button>)}
         </div>
+      )}
+      {open && mode === 'sheet' && createPortal(
+        <Modal title={title || label} onClose={() => setOpen(false)}>
+          <div className="stack compact more-list menu-sheet" role="menu">
+            {shown.map((i, k) => <button type="button" role="menuitem" className={i.danger ? 'danger' : ''} key={k} onClick={() => choose(i)}>{i.icon}<span>{i.label}</span></button>)}
+          </div>
+        </Modal>,
+        document.body
       )}
     </div>
   );
