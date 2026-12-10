@@ -110,7 +110,7 @@ export function Todos(ctx) {
       {editing && (
         <div className="card stack">
           <h3>{editing === 'new' ? 'Add task' : 'Edit task'}</h3>
-          <Field label="Task"><input autoFocus value={draft.title} onChange={e => setDraft(p => ({ ...p, title: e.target.value }))} /></Field>
+          <Field label="Task"><input autoFocus={editing === 'new'} value={draft.title} onChange={e => setDraft(p => ({ ...p, title: e.target.value }))} /></Field>
           <Field label="Notes"><textarea rows="3" value={draft.notes} onChange={e => setDraft(p => ({ ...p, notes: e.target.value }))} /></Field>
           <div className="form-grid">
             <Field label="Due date"><input type="date" value={draft.due_date} onChange={e => setDraft(p => ({ ...p, due_date: e.target.value }))} /></Field>

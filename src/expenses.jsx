@@ -160,7 +160,7 @@ export function Expenses(ctx){
     </div></Modal>}
 
     {editing&&v&&<Modal title={editing==='new'?'Add expense':'Edit expense'} onClose={()=>setEditing(null)}><div className="stack">
-      <Field label="What is it for?"><input autoFocus value={v.title} onChange={e=>setV(p=>({...p,title:e.target.value}))} placeholder="e.g. Kyoto hotel, 3 nights"/></Field>
+      <Field label="What is it for?"><input autoFocus={editing==='new'} value={v.title} onChange={e=>setV(p=>({...p,title:e.target.value}))} placeholder="e.g. Kyoto hotel, 3 nights"/></Field>
       <Field label="Category"><Select value={v.category_id} onChange={x=>setV(p=>({...p,category_id:x}))} options={cats.map(c=>({value:c.id,label:c.name}))}/></Field>
       <div className="form-grid">
         <Field label="Total cost"><input type="number" inputMode="decimal" min="0.01" step="any" value={v.amount_original} onChange={e=>setV(p=>({...p,amount_original:e.target.value}))}/></Field>
