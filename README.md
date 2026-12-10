@@ -14,6 +14,15 @@ A mobile-first, single-owner travel planner built with React/Vite and Supabase. 
 - **Souvenirs:** Category -> recipient/group -> items; clean Shopping mode and separate Manage mode, optional buyer under edit form.
 - **Expenses:** Category budgets, a budget/committed/remaining dashboard, expandable categories, editable history, expenses in any configured travel currency, **fixed conversion rate saved per expense**. Each expense records its full **committed** cost and how much has been **paid out** so far (paid in full, partly paid such as a deposit, or not paid yet), with a **To pay** list of outstanding balances. Databases created before this feature need `supabase/migrations/2026-12-10-expense-paid-amount.sql` run once in the SQL Editor.
 
+## Design
+
+The look is defined once in `src/styles.css`, which starts with the colour, type and spacing tokens and then covers shared controls before each page.
+
+- **Idea:** a pocket timetable. Each day has a line colour, its number is the station marker, and activities are stops along a rail.
+- **Type:** headings, times and money use Barlow Semi Condensed (bundled in `src/fonts`, SIL Open Font License). Everything else uses the device's own font.
+- **Phones first:** bottom tab bar, pop-ups that slide up as sheets with their buttons pinned, 44px touch targets, messages that float above the tab bar and clear themselves.
+- **Shared pieces** live in `src/ui.jsx`: `SectionTitle`, `Modal`, `ActionMenu`, `Tick`, `Progress` and `confirmAsk` (the in-app replacement for browser confirm boxes).
+
 ## Prerequisites
 
 - Node.js 20+ and npm.

@@ -1,7 +1,7 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
-import { Sun,CalendarDays,Lightbulb,ClipboardList,Luggage,Gift,Wallet,Settings2,LogOut,Plus,Plane,Menu,ChevronLeft,CheckCircle2 } from 'lucide-react';
+import { AlertCircle,X,Sun,CalendarDays,Lightbulb,ClipboardList,Luggage,Gift,Wallet,Settings2,LogOut,Plus,Plane,Menu,ChevronLeft,CheckCircle2 } from 'lucide-react';
 import { enabled,supabase,tables,defaultExpenseCats,defaultPackingCats,todayIndex,dayCount,currencies,zones } from './lib.js';
-import { Btn,Field,Modal } from './ui.jsx';
+import { Btn,Field,Modal,ConfirmHost } from './ui.jsx';
 import { Overview,DayView,Ideas } from './itinerary.jsx';
 import { TripInfo } from './tripinfo.jsx';
 import { Todos } from './todos.jsx';
@@ -10,7 +10,7 @@ import { Souvenirs } from './souvenirs.jsx';
 import { Expenses } from './expenses.jsx';
 import { Today } from './today.jsx';
 
-const nav=[{id:'today',label:'Today',Icon:Sun},{id:'overview',label:'Overview',Icon:CalendarDays},{id:'ideas',label:'Ideas',Icon:Lightbulb},{id:'todos',label:'To-dos',Icon:ClipboardList},{id:'packing',label:'Packing',Icon:Luggage},{id:'souvenirs',label:'Souvenirs',Icon:Gift},{id:'expenses',label:'Expenses',Icon:Wallet},{id:'info',label:'Trip Info',Icon:Settings2}];
+const nav=[{id:'today',label:'Today',Icon:Sun},{id:'overview',label:'Itinerary',Icon:CalendarDays},{id:'ideas',label:'Ideas',Icon:Lightbulb},{id:'todos',label:'To-dos',Icon:ClipboardList},{id:'packing',label:'Packing',Icon:Luggage},{id:'souvenirs',label:'Souvenirs',Icon:Gift},{id:'expenses',label:'Expenses',Icon:Wallet},{id:'info',label:'Trip info',Icon:Settings2}];
 // Phone layout: five sections in a bottom bar, the rest behind the More button.
 const bottomTabs=[{id:'today',label:'Today',Icon:Sun},{id:'overview',label:'Itinerary',Icon:CalendarDays},{id:'todos',label:'To-dos',Icon:ClipboardList},{id:'souvenirs',label:'Souvenirs',Icon:Gift},{id:'expenses',label:'Expenses',Icon:Wallet}];
 const moreItems=nav.filter(n=>['ideas','packing','info'].includes(n.id));
@@ -32,7 +32,7 @@ function Auth(){
       if(mode==='signup'&&!data.session)setMessage('Check your email for a confirmation link, then sign in.');
     }catch(e){setMessage(e.message)}finally{setBusy(false)}
   }
-  return <div className="auth-wrap"><div className="auth-card"><div className="brand large"><Plane/> Travel Dashboard</div><p className="muted">Private trip planning, packing, spending and checklists — saved to your account.</p><h2>{mode==='login'?'Sign in':'Create account'}</h2><form onSubmit={submit} className="stack"><Field label="Email"><input type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)}/></Field><Field label="Password"><input type="password" minLength={6} autoComplete={mode==='login'?'current-password':'new-password'} required value={password} onChange={e=>setPassword(e.target.value)}/></Field><button className="btn primary" type="submit" disabled={busy}>{busy?'Working...':mode==='login'?'Sign in':'Create account'}</button></form>{message&&<p className="notice">{message}</p>}<button className="text-button" onClick={()=>{setMode(m=>m==='login'?'signup':'login');setMessage('')}}>{mode==='login'?'New here? Create account':'Have an account? Sign in'}</button></div></div>
+  return <div className="auth-wrap"><div className="auth-card"><div className="brand large"><Plane/> Travel Dashboard</div><p className="muted">Plan the days, pack, track spending and tick things off. Everything is saved to your account.</p><h2>{mode==='login'?'Sign in':'Create account'}</h2><form onSubmit={submit} className="stack"><Field label="Email"><input type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)}/></Field><Field label="Password"><input type="password" minLength={6} autoComplete={mode==='login'?'current-password':'new-password'} required value={password} onChange={e=>setPassword(e.target.value)}/></Field><button className="btn primary" type="submit" disabled={busy}>{busy?'Working...':mode==='login'?'Sign in':'Create account'}</button></form>{message&&<p className="notice">{message}</p>}<button className="text-button" onClick={()=>{setMode(m=>m==='login'?'signup':'login');setMessage('')}}>{mode==='login'?'New here? Create account':'Have an account? Sign in'}</button></div></div>
 }
 
 function NewTrip({session,onCreate,onCancel}){
@@ -96,7 +96,7 @@ export default function App(){
     }).catch(e=>{
       if(cancelled)return;
       setTripsError(e.message||'Unable to load trips.');
-      setNotice({message:e.message||'Unable to load trips.'})
+      setNotice({message:e.message||'Unable to load trips.',kind:'error'})
     }).finally(()=>{if(!cancelled)setTripsLoading(false)});
     return()=>{cancelled=true}
   },[session,loadTrips]);
@@ -120,7 +120,7 @@ export default function App(){
 
   useEffect(()=>{
     setData(blank);
-    if(tripId)refresh().catch(e=>setNotice({message:e.message}));
+    if(tripId)refresh().catch(e=>setNotice({message:e.message,kind:'error'}));
   },[tripId,refresh]);
 
   const current=trips.find(t=>t.id===tripId);
@@ -141,7 +141,10 @@ export default function App(){
     try{window.localStorage.setItem(VIEW_KEY,JSON.stringify({tripId,page,day}))}catch{}
   },[tripId,page,day]);
 
-  const toast=useCallback((message)=>setNotice({message}),[]);
+  const toast=useCallback((message,kind='info')=>setNotice({message,kind,at:Date.now()}),[]);
+  // Confirmations clear themselves; errors stay until dismissed.
+  useEffect(()=>{if(!notice||notice.kind==='error')return;const id=window.setTimeout(()=>setNotice(null),3800);return()=>window.clearTimeout(id)},[notice]);
+  useEffect(()=>{if(!undoRecord)return;const id=window.setTimeout(()=>setUndoRecord(null),9000);return()=>window.clearTimeout(id)},[undoRecord]);
 
   const save=useCallback(async(table,payload,id)=>{
     if(!tripId)throw Error('Select a trip first.');
@@ -152,7 +155,7 @@ export default function App(){
       if(error)throw error;
       await refresh(table);
       return true;
-    }catch(e){toast(e.message);return false}finally{setBusy(false)}
+    }catch(e){toast(e.message,'error');return false}finally{setBusy(false)}
   },[tripId,refresh,toast]);
 
   const saveMany=useCallback(async(table,payloads)=>{
@@ -163,7 +166,7 @@ export default function App(){
       if(error)throw error;
       await refresh(table);
       return true;
-    }catch(e){toast(e.message);return false}finally{setBusy(false)}
+    }catch(e){toast(e.message,'error');return false}finally{setBusy(false)}
   },[tripId,refresh,toast]);
 
   const remove=useCallback(async(table,row,{allowUndo=true}={})=>{
@@ -178,14 +181,14 @@ export default function App(){
       }
       await refresh(table);
       return true;
-    }catch(e){toast(e.message);return false}finally{setBusy(false)}
+    }catch(e){toast(e.message,'error');return false}finally{setBusy(false)}
   },[tripId,refresh,toast]);
 
   async function undo(){
     if(!undoRecord)return;
     const {table,row}=undoRecord;
     const {error}=await supabase.from(table).insert(row);
-    if(error){toast(error.message);return;}
+    if(error){toast(error.message,'error');return;}
     setUndoRecord(null);
     await refresh(table);
     toast('Deletion undone.');
@@ -193,7 +196,7 @@ export default function App(){
 
   const updateTrip=useCallback(async(payload)=>{
     const {error}=await supabase.from('trips').update(payload).eq('id',tripId);
-    if(error){toast(error.message);return false}
+    if(error){toast(error.message,'error');return false}
     await loadTrips();
     return true
   },[tripId,loadTrips,toast]);
@@ -212,7 +215,7 @@ export default function App(){
       setPage('today');
       toast('Trip deleted.');
       return true;
-    }catch(e){toast(e.message);return false}finally{setBusy(false)}
+    }catch(e){toast(e.message,'error');return false}finally{setBusy(false)}
   },[tripId,loadTrips,toast]);
 
   const goDay=n=>{setDay(n);setFocused(n);setPage('day');window.scrollTo({top:0,behavior:'smooth'})};
@@ -226,5 +229,5 @@ export default function App(){
   if(tripsLoadedForUser!==session.user.id)return <div className="loading">Restoring your trip workspace…</div>;
   if(!current)return <div className="auth-wrap"><div className="auth-card"><div className="brand large"><Plane/> Travel Dashboard</div><p className="muted">Welcome. Create your first trip to begin.</p><Btn onClick={()=>setCreating(true)} kind="primary"><Plus size={17}/> New trip</Btn><Btn onClick={()=>supabase.auth.signOut()}><LogOut size={16}/> Sign out</Btn>{creating&&<Modal title="Create trip" onClose={()=>setCreating(false)}><NewTrip session={session} onCreate={async t=>{await loadTrips();setTripId(t.id);setCreating(false)}} onCancel={()=>setCreating(false)}/></Modal>}</div></div>;
 
-  return <div className="app-shell"><aside className="sidebar"><div className="brand"><Plane size={22}/> Travel Dashboard</div><nav aria-label="Primary navigation">{nav.map(n=><button key={n.id} className={page===n.id||page==='day'&&n.id==='overview'?'nav-active':''} onClick={()=>setPage(n.id)}><n.Icon size={18}/><span>{n.label}</span></button>)}</nav><div className="sidebar-footer"><span className="muted tiny">Private trip workspace</span><button onClick={()=>supabase.auth.signOut()}><LogOut size={16}/> Sign out</button></div></aside><div className="main-shell"><header className="topbar"><div className="trip-header"><div><div className="eyebrow">YOUR TRIP</div><select aria-label="Choose trip" className="trip-switch" value={tripId} onChange={e=>{setTripId(e.target.value);setPage('today')}}>{trips.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></div><Btn className="hide-mobile" title="Create another trip" onClick={()=>setCreating(true)}><Plus size={16}/> <span className="hide-mobile">New trip</span></Btn></div><div className="topbar-actions"><span className="muted tiny hide-mobile">{session.user.email}</span><Btn className={`show-mobile ${moreItems.some(n=>n.id===page)?'more-active':''}`} onClick={()=>setMoreOpen(true)} aria-label="More sections" title="More sections"><Menu size={18}/></Btn><Btn className="hide-mobile" onClick={()=>supabase.auth.signOut()} title="Sign out"><LogOut size={16}/></Btn></div></header><main className="content" key={tripId}>{notice&&<div className="toast"><CheckCircle2 size={17}/><span>{notice.message}</span><button onClick={()=>setNotice(null)} aria-label="Dismiss">×</button></div>}{undoRecord&&<div className="undo-bar"><span>Item deleted.</span><Btn onClick={undo}>Undo</Btn><button className="icon-button" onClick={()=>setUndoRecord(null)} aria-label="Dismiss undo">×</button></div>}{page==='today'&&<Today {...ctx}/>} {page==='overview'&&<Overview {...ctx}/>} {page==='day'&&<DayView {...ctx}/>} {page==='ideas'&&<Ideas {...ctx}/>} {page==='todos'&&<Todos {...ctx}/>} {page==='packing'&&<Packing {...ctx}/>} {page==='souvenirs'&&<Souvenirs {...ctx}/>} {page==='expenses'&&<Expenses {...ctx}/>} {page==='info'&&<TripInfo {...ctx}/>}</main></div><nav className="bottom-nav" aria-label="Main sections">{bottomTabs.map(n=>{const on=page===n.id||page==='day'&&n.id==='overview';return <button key={n.id} type="button" className={on?'active':''} aria-current={on?'page':undefined} onClick={()=>{setPage(n.id);window.scrollTo({top:0})}}><n.Icon size={21}/><span>{n.label}</span></button>})}</nav>{moreOpen&&<Modal title="More" onClose={()=>setMoreOpen(false)}><div className="stack compact more-list">{moreItems.map(n=><button key={n.id} type="button" className={page===n.id?'active':''} onClick={()=>{setPage(n.id);setMoreOpen(false);window.scrollTo({top:0})}}><n.Icon size={19}/><span>{n.label}</span></button>)}<button type="button" onClick={()=>{setMoreOpen(false);setCreating(true)}}><Plus size={19}/><span>New trip</span></button><button type="button" onClick={()=>supabase.auth.signOut()}><LogOut size={19}/><span>Sign out</span></button><span className="muted tiny">{session.user.email}</span></div></Modal>}{creating&&<Modal title="Create another trip" onClose={()=>setCreating(false)}><NewTrip session={session} onCreate={async t=>{await loadTrips();setTripId(t.id);setCreating(false);setPage('overview')}} onCancel={()=>setCreating(false)}/></Modal>}</div>;
+  return <div className="app-shell"><aside className="sidebar"><div className="brand"><Plane size={22}/> Travel Dashboard</div><nav aria-label="Primary navigation">{nav.map(n=><button key={n.id} className={page===n.id||page==='day'&&n.id==='overview'?'nav-active':''} onClick={()=>setPage(n.id)}><n.Icon size={18}/><span>{n.label}</span></button>)}</nav><div className="sidebar-footer"><span className="muted tiny">Private trip workspace</span><button onClick={()=>supabase.auth.signOut()}><LogOut size={16}/> Sign out</button></div></aside><div className="main-shell"><header className="topbar"><div className="trip-header"><div><select aria-label="Choose trip" className="trip-switch" value={tripId} onChange={e=>{setTripId(e.target.value);setPage('today')}}>{trips.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></div><Btn className="hide-mobile" title="Create another trip" onClick={()=>setCreating(true)}><Plus size={16}/> <span className="hide-mobile">New trip</span></Btn></div><div className="topbar-actions"><span className="muted tiny hide-mobile">{session.user.email}</span><button type="button" className={`icon-button show-mobile ${moreItems.some(n=>n.id===page)?'more-active':''}`} onClick={()=>setMoreOpen(true)} aria-label="More sections" title="More sections"><Menu size={22}/></button><Btn className="hide-mobile" onClick={()=>supabase.auth.signOut()} title="Sign out"><LogOut size={16}/></Btn></div></header><main className="content" key={tripId}>{page==='today'&&<Today {...ctx}/>} {page==='overview'&&<Overview {...ctx}/>} {page==='day'&&<DayView {...ctx}/>} {page==='ideas'&&<Ideas {...ctx}/>} {page==='todos'&&<Todos {...ctx}/>} {page==='packing'&&<Packing {...ctx}/>} {page==='souvenirs'&&<Souvenirs {...ctx}/>} {page==='expenses'&&<Expenses {...ctx}/>} {page==='info'&&<TripInfo {...ctx}/>}</main></div><nav className="bottom-nav" aria-label="Main sections">{bottomTabs.map(n=>{const on=page===n.id||page==='day'&&n.id==='overview';return <button key={n.id} type="button" className={on?'active':''} aria-current={on?'page':undefined} onClick={()=>{setPage(n.id);window.scrollTo({top:0})}}><n.Icon size={21}/><span>{n.label}</span></button>})}</nav><div className="snackbars" aria-live="polite">{undoRecord&&<div className="snack"><span>Deleted.</span><button type="button" className="snack-action" onClick={undo}>Undo</button><button type="button" onClick={()=>setUndoRecord(null)} aria-label="Dismiss"><X size={18}/></button></div>}{notice&&<div className={`snack ${notice.kind==='error'?'error':''}`} role={notice.kind==='error'?'alert':'status'}>{notice.kind==='error'?<AlertCircle size={18}/>:<CheckCircle2 size={18}/>}<span>{notice.message}</span><button type="button" onClick={()=>setNotice(null)} aria-label="Dismiss"><X size={18}/></button></div>}</div><ConfirmHost/>{moreOpen&&<Modal title="More" onClose={()=>setMoreOpen(false)}><div className="stack compact more-list">{moreItems.map(n=><button key={n.id} type="button" className={page===n.id?'active':''} onClick={()=>{setPage(n.id);setMoreOpen(false);window.scrollTo({top:0})}}><n.Icon size={19}/><span>{n.label}</span></button>)}<div className="more-divider"/><button type="button" onClick={()=>{setMoreOpen(false);setCreating(true)}}><Plus size={19}/><span>New trip</span></button><button type="button" onClick={()=>supabase.auth.signOut()}><LogOut size={19}/><span>Sign out</span></button><span className="muted tiny">{session.user.email}</span></div></Modal>}{creating&&<Modal title="Create another trip" onClose={()=>setCreating(false)}><NewTrip session={session} onCreate={async t=>{await loadTrips();setTripId(t.id);setCreating(false);setPage('overview')}} onCancel={()=>setCreating(false)}/></Modal>}</div>;
 }

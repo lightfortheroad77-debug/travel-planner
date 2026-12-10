@@ -1,7 +1,7 @@
 import React,{useEffect,useState} from 'react';
 import { Plus,Trash2,ChevronDown,ChevronRight,SlidersHorizontal,Wallet,Check } from 'lucide-react';
 import { supabase,money,shortDate } from './lib.js';
-import { Btn,Field,SectionTitle,Select,Modal,Empty } from './ui.jsx';
+import { Btn,Field,SectionTitle,Select,Modal,Empty,confirmAsk } from './ui.jsx';
 
 // Committed = the full cost of something booked or bought.
 // Paid out = the part of it that has actually left your account (e.g. a deposit).
@@ -86,23 +86,23 @@ export function Expenses(ctx){
     if(await save('expense_categories',{name:catName.trim(),budget_base:Number(catBudget),position:cats.length})){setNewCategory(false);setCatName('');setCatBudget('0')}
   }
 
-  const meta=e=>`${shortDate(e.spent_on)} · ${e.currency_code} ${Number(e.amount_original).toLocaleString()}`;
+  const meta=e=>e.currency_code===base?shortDate(e.spent_on):`${shortDate(e.spent_on)}, ${e.currency_code} ${Number(e.amount_original).toLocaleString()}`;
+  const shownHistory=sorted.filter(e=>historyCategory==='all'||historyCategory===e.category_id);
 
-  return <div className="stack spacious">
-    <SectionTitle title="Expenses" sub={`Trip budget and spending · All totals shown in ${base}`} action={<Btn kind="primary" onClick={()=>startExpense()}><Plus size={16}/> Add expense</Btn>}/>
+  return <div className="stack spacious page-narrow">
+    <SectionTitle title="Expenses" sub={`All amounts in ${base}`} action={<Btn kind="primary" onClick={()=>startExpense()}><Plus size={17}/> Add expense</Btn>}/>
 
     <div className="card stack">
       <div className="money-grid">
-        <div><span className="muted tiny">Total budget</span><strong>{money(budget,base)}</strong></div>
-        <div><span className="muted tiny">Committed</span><strong>{money(committed,base)}</strong></div>
-        <div><span className="muted tiny">{remaining>=0?'Budget left':'Over budget'}</span><strong className={remaining<0?'danger':''}>{money(Math.abs(remaining),base)}</strong></div>
+        <div><span className="tiny">Budget</span><strong>{money(budget,base)}</strong></div>
+        <div><span className="tiny">Committed</span><strong>{money(committed,base)}</strong></div>
+        <div><span className="tiny">{remaining>=0?'Budget left':'Over budget'}</span><strong className={remaining<0?'danger':''}>{money(Math.abs(remaining),base)}</strong></div>
       </div>
       <DualProgress committed={committed} paid={paid} total={budget}/>
       <div className="paid-split">
-        <div><span className="dot paid"/><span className="muted tiny">Paid out</span><strong>{money(paid,base)}</strong></div>
-        <div><span className="dot committed"/><span className="muted tiny">Still to pay</span><strong className={owed>0?'owed':''}>{money(owed,base)}</strong></div>
+        <div><span className="legend"><span className="dot paid"/>Paid out</span><strong>{money(paid,base)}</strong></div>
+        <div><span className="legend"><span className="dot committed"/>Still to pay</span><strong className={owed>0?'owed':''}>{money(owed,base)}</strong></div>
       </div>
-      <span className="muted tiny">{budget?Math.round(committed/budget*100):0}% of budget committed · {budget?Math.round(paid/budget*100):0}% paid out</span>
     </div>
 
     {paidColumn===false&&<div className="notice">Deposits and unpaid balances can be tracked after a one-time database update. Until then, every expense counts as fully paid.</div>}
@@ -110,45 +110,48 @@ export function Expenses(ctx){
     <div className="tab-row">
       <button className={view==='categories'?'active':''} onClick={()=>setView('categories')}>By category</button>
       <button className={view==='unpaid'?'active':''} onClick={()=>setView('unpaid')}>To pay{unpaid.length?` (${unpaid.length})`:''}</button>
-      <button className={view==='history'?'active':''} onClick={()=>setView('history')}>Expense history</button>
+      <button className={view==='history'?'active':''} onClick={()=>setView('history')}>History</button>
     </div>
 
     {view==='categories'&&<div className="stack compact">
-      <div className="row between"><h3>Category budgets</h3><Btn onClick={startBudgets}><SlidersHorizontal size={16}/> Edit budgets</Btn></div>
-      {cats.map(c=>{
+      <div className="row between"><h3 className="group-label">Budget by category</h3><Btn kind="ghost" onClick={startBudgets}><SlidersHorizontal size={16}/> Edit budgets</Btn></div>
+      <div className="group category-list">{cats.map(c=>{
         const list=inCat(c.id),amount=sum(list,committedOf),catPaid=sum(list,paidOf),catOwed=sum(list,owedOf),left=Number(c.budget_base)-amount,open=!!expanded[c.id];
-        return <article className="card stack compact" key={c.id}>
-          <button className="category-toggle" onClick={()=>setExpanded(p=>({...p,[c.id]:!open}))}>
-            <span><strong>{c.name}</strong><small className="muted">Budget {money(c.budget_base,base)}</small></span>
-            <span className="category-numbers"><strong>{money(amount,base)} committed</strong><small className={left<0?'danger':'muted'}>{money(Math.abs(left),base)} {left<0?'over':'left'}</small>{catOwed>0&&<small className="flag warning">{money(catOwed,base)} still to pay</small>}</span>
-            {open?<ChevronDown size={16}/>:<ChevronRight size={16}/>}
+        return <article key={c.id}>
+          <button className="category-toggle" aria-expanded={open} onClick={()=>setExpanded(p=>({...p,[c.id]:!open}))}>
+            <span><strong>{c.name}</strong><small className={left<0?'danger':'muted'}>{left<0?`${money(-left,base)} over budget`:`${money(left,base)} left of ${money(c.budget_base,base)}`}</small>{catOwed>0&&<small className="owed">{money(catOwed,base)} still to pay</small>}</span>
+            <span className="category-numbers"><strong>{money(amount,base)}</strong></span>
+            {open?<ChevronDown size={18}/>:<ChevronRight size={18}/>}
           </button>
           <DualProgress committed={amount} paid={catPaid} total={Number(c.budget_base)}/>
           {open&&<div className="stack compact expense-sublist">
             {sorted.filter(e=>e.category_id===c.id).map(e=><button key={e.id} className="expense-list-row" onClick={()=>startExpense(e)}><span>{e.title}<small className="muted">{meta(e)}</small><OwedFlag e={e} base={base}/></span><strong>{money(e.amount_base,base)}</strong><ChevronRight size={16}/></button>)}
-            {!list.length&&<p className="muted tiny">Nothing recorded yet.</p>}
-            <div className="row end"><Btn onClick={()=>startExpense(null,c.id)}><Plus size={15}/> Add here</Btn></div>
+            {!list.length&&<p className="muted small" style={{paddingTop:10}}>Nothing recorded yet.</p>}
+            <div className="row end"><button type="button" className="text-button" onClick={()=>startExpense(null,c.id)}><Plus size={16}/> Add to {c.name}</button></div>
           </div>}
         </article>;
       })}
-      {!cats.length&&<Empty text="No expense categories yet. Add one below."/>}
+      </div>
+      {!cats.length&&<Empty text="Add a category to start a budget."/>}
+      <div className="row end wrap"><Btn kind="ghost" onClick={()=>setNewCategory(true)}><Plus size={16}/> Add category</Btn></div>
     </div>}
 
     {view==='unpaid'&&<div className="stack compact">
-      <div className="row between"><h3>Still to pay</h3><strong>{money(owed,base)}</strong></div>
-      {unpaid.map(e=><article className="card stack compact" key={e.id}>
-        <button className="expense-list-row" onClick={()=>startExpense(e)}><span><strong>{e.title}</strong><small className="muted">{cats.find(c=>c.id===e.category_id)?.name} · {meta(e)}</small><small className="muted">Paid {money(paidOf(e),base)} of {money(committedOf(e),base)}</small></span><strong className="owed">{money(owedOf(e),base)}</strong><ChevronRight size={16}/></button>
-        <div className="row end"><Btn onClick={()=>markPaid(e)}><Check size={15}/> Mark fully paid</Btn></div>
-      </article>)}
+      <div className="row between"><h3 className="group-label">Still to pay</h3><strong className="num owed">{money(owed,base)}</strong></div>
+      {unpaid.length>0&&<div className="group">{unpaid.map(e=><article className="pay-row" key={e.id}>
+        <button className="expense-list-row" onClick={()=>startExpense(e)}><span><strong>{e.title}</strong><small className="muted">Paid {money(paidOf(e),base)} of {money(committedOf(e),base)}</small></span><strong className="owed">{money(owedOf(e),base)}</strong><ChevronRight size={18}/></button>
+        <div className="row end"><Btn onClick={()=>markPaid(e)}><Check size={16}/> Mark fully paid</Btn></div>
+      </article>)}</div>}
       {!unpaid.length&&<Empty text="Nothing outstanding. Everything recorded has been paid in full."/>}
     </div>}
 
     {view==='history'&&<div className="stack compact">
-      <div className="row between"><h3>Expense history</h3><Select value={historyCategory} onChange={setHistoryCategory} options={[{value:'all',label:'All categories'},...cats.map(c=>({value:c.id,label:c.name}))]}/></div>
-      {sorted.filter(e=>historyCategory==='all'||historyCategory===e.category_id).map(e=><button className="card expense-list-row" key={e.id} onClick={()=>startExpense(e)}><span><strong>{e.title}</strong><small className="muted">{cats.find(c=>c.id===e.category_id)?.name} · {meta(e)}</small><OwedFlag e={e} base={base}/></span><strong>{money(e.amount_base,base)}</strong><ChevronRight size={16}/></button>)}
+      <Select aria-label="Show category" value={historyCategory} onChange={setHistoryCategory} options={[{value:'all',label:'All categories'},...cats.map(c=>({value:c.id,label:c.name}))]}/>
+      {!shownHistory.length&&<Empty text="No expenses recorded yet."/>}
+      {shownHistory.length>0&&<div className="group">{shownHistory.map(e=><button className="expense-list-row" key={e.id} onClick={()=>startExpense(e)}><span><strong>{e.title}</strong><small className="muted">{cats.find(c=>c.id===e.category_id)?.name} · {meta(e)}</small><OwedFlag e={e} base={base}/></span><strong>{money(e.amount_base,base)}</strong><ChevronRight size={16}/></button>)}</div>}
     </div>}
 
-    <div className="row end wrap"><Btn onClick={()=>setNewCategory(true)}><Plus size={15}/> Add category</Btn><Btn onClick={()=>setPage('info')}><Wallet size={15}/> Fixed exchange rates in Trip Info</Btn></div>
+
 
     {budgetEdit&&<Modal title={`Edit category budgets · ${base}`} onClose={()=>setBudgetEdit(false)}><div className="stack">
       {cats.map(c=><div className="row budget-row" key={c.id}><label>{c.name}</label><input type="number" min="0" step="0.01" value={budgetDraft[c.id]??'0'} onChange={e=>setBudgetDraft(p=>({...p,[c.id]:e.target.value}))}/></div>)}
@@ -184,11 +187,11 @@ export function Expenses(ctx){
       <Field label="Notes (optional)"><textarea rows="2" value={v.notes} onChange={e=>setV(p=>({...p,notes:e.target.value}))} placeholder="e.g. balance due at check-in"/></Field>
       {!formValid&&<small className="muted">{!v.title.trim()?'Add a name at the top to save.':!v.category_id?'Choose a category to save.':!(total>0)?'Enter the total cost to save.':!(rate>0)?'Enter an exchange rate to save.':'Enter how much has been paid so far to save.'}</small>}
       <div className="row between">
-        <div>{editing!=='new'&&<Btn kind="danger-button" onClick={async()=>{if(window.confirm(`Delete ${v.title}?`)&&await remove('expenses',data.expenses.find(e=>e.id===editing)||v))setEditing(null)}}><Trash2 size={15}/> Delete</Btn>}</div>
+        <div>{editing!=='new'&&<Btn kind="danger-button" onClick={async()=>{if(await confirmAsk(`Delete "${v.title}"?`)&&await remove('expenses',data.expenses.find(e=>e.id===editing)||v))setEditing(null)}}><Trash2 size={15}/> Delete</Btn>}</div>
         <div className="row"><Btn onClick={()=>setEditing(null)}>Cancel</Btn><Btn kind="primary" disabled={!formValid} onClick={commitExpense}>Save expense</Btn></div>
       </div>
     </div></Modal>}
 
-    <p className="muted tiny">Committed is the full cost of everything recorded here. Paid out is the part that has actually left your account. Reserving an activity or checking off a souvenir does not automatically create an expense.</p>
+    <p className="muted tiny">Committed is the full cost of everything recorded here. Paid out is the part that has left your account. <button type="button" className="text-button" onClick={()=>setPage('info')}>Set exchange rates</button></p>
   </div>;
 }

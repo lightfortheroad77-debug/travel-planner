@@ -63,7 +63,7 @@ export function Today(ctx) {
   const linkedToday = t => !!n && (t.linked_day === n || data.activities.some(a => a.id === t.linked_activity_id && a.day_number === n));
   const urgency = t => (t.due_date && t.due_date <= date) || linkedToday(t) ? 0 : 1;
   const taskList = [...openTasks].sort((a, b) => urgency(a) - urgency(b));
-  const dueLabel = t => !t.due_date ? (linkedToday(t) ? 'For today' : '') : t.due_date < date ? `Overdue · ${shortDate(t.due_date)}` : t.due_date === date ? 'Due today' : `Due ${shortDate(t.due_date)}`;
+  const dueLabel = t => !t.due_date ? (linkedToday(t) ? 'For today' : '') : t.due_date < date ? `Overdue since ${shortDate(t.due_date)}` : t.due_date === date ? 'Due today' : `Due ${shortDate(t.due_date)}`;
   const tasksCard = taskList.length > 0 && (
     <section className="card today-list">
       <div className="row between today-list-head"><h3>To-dos</h3><button type="button" className="text-button" onClick={() => setPage('todos')}>All to-dos <ChevronRight size={14} /></button></div>
@@ -113,14 +113,14 @@ export function Today(ctx) {
 
   const stats = (
     <div className="today-stats">
-      <Stat label="STILL TO PAY" value={money(owed, base)} tone={owed > 0 ? 'owed' : ''} sub={owing.length ? `${owing.length} ${owing.length === 1 ? 'balance' : 'balances'} outstanding` : 'Nothing outstanding'} onClick={() => setPage('expenses')} />
-      <Stat label="TO-DOS OPEN" value={openTasks.length} tone={overdue ? 'danger' : ''} sub={overdue ? `${overdue} overdue` : openTasks[0] ? `Next: ${openTasks[0].title}` : 'All done'} onClick={() => setPage('todos')} />
+      <Stat label="Still to pay" value={money(owed, base)} tone={owed > 0 ? 'owed' : ''} sub={owing.length ? `${owing.length} ${owing.length === 1 ? 'balance' : 'balances'} outstanding` : 'Nothing outstanding'} onClick={() => setPage('expenses')} />
+      <Stat label="To-dos open" value={openTasks.length} tone={overdue ? 'danger' : ''} sub={overdue ? `${overdue} overdue` : openTasks[0] ? `Next: ${openTasks[0].title}` : 'All done'} onClick={() => setPage('todos')} />
     </div>
   );
 
   const budgetCard = (
     <button type="button" className="card today-progress" onClick={() => setPage('expenses')}>
-      <span className="row between"><strong>Budget</strong><span className="muted tiny">{money(committed, base)} committed · {money(paid, base)} paid</span></span>
+      <span className="row between"><strong>Budget</strong><span className="muted tiny">{money(paid, base)} paid of {money(committed, base)}</span></span>
       <span className="progress dual"><span className="committed" style={{ width: pct(committed) }} /><span className="paid" style={{ width: pct(paid) }} /></span>
     </button>
   );
@@ -129,17 +129,17 @@ export function Today(ctx) {
     <div className="stack today">
       {phase === 'during' && <>
         <div className="today-head">
-          <span className="today-kicker">{shortDate(date)} · Day {n} of {totalDays}</span>
+          <span className="today-kicker">{shortDate(date)}, day {n} of {totalDays}</span>
           <h2>Today in {dayBase(trip, data, n)}</h2>
-          <span className="muted tiny">{dayTitle(data, n) !== `Day ${n}` ? dayTitle(data, n) : ''}{stay ? `${dayTitle(data, n) !== `Day ${n}` ? ' · ' : ''}Staying at ${stay.name}` : ''}</span>
+          {(dayTitle(data, n) !== `Day ${n}` || stay) && <span className="page-sub">{[dayTitle(data, n) !== `Day ${n}` ? dayTitle(data, n) : '', stay ? `Staying at ${stay.name}` : ''].filter(Boolean).join('. ')}</span>}
         </div>
 
         {next ? (
           <section className="today-next">
-            <span className="today-next-kicker">UP NEXT · {clock(next.start_time)}</span>
-            <button type="button" className="today-next-title" onClick={() => goDay(n)}>{next.title}</button>
-            <div className="row between">
-              <span className="today-next-sub">{next.city_area || next.place || (next.kind === 'transport' && next.destination ? `To ${next.destination}` : '')}</span>
+            <div className="today-next-time"><span className="today-next-kicker">Up next</span><b>{clock(next.start_time)}</b></div>
+            <div className="today-next-body">
+              <button type="button" className="today-next-title" onClick={() => goDay(n)}>{next.title}</button>
+              {(next.city_area || next.place || (next.kind === 'transport' && next.destination)) && <span className="today-next-sub">{next.city_area || next.place || `To ${next.destination}`}</span>}
               {nextHref && <a className="today-next-map" href={nextHref} target="_blank" rel="noopener noreferrer"><MapPin size={16} /> Directions</a>}
             </div>
           </section>
@@ -154,7 +154,7 @@ export function Today(ctx) {
         {rest.length > 0 && (
           <section className="card today-list">
             <div className="row between today-list-head"><h3>{next ? 'Rest of today' : 'Still open today'}</h3><button type="button" className="text-button" onClick={() => goDay(n)}>Full day <ChevronRight size={14} /></button></div>
-            {rest.map(a => <PlanRow key={a.id} label={clock(a.start_time)} activity={a} onOpen={() => goDay(n)} />)}
+            {rest.map(a => <PlanRow key={a.id} label={clock(a.start_time) === 'TBD' ? '' : clock(a.start_time)} activity={a} onOpen={() => goDay(n)} />)}
           </section>
         )}
 
@@ -168,7 +168,7 @@ export function Today(ctx) {
         <div className="today-head">
           <span className="today-kicker">Departs {shortDate(trip.start_date)}</span>
           <h2>{toGo === 1 ? 'Leaving tomorrow' : `${toGo} days to go`}</h2>
-          <span className="muted tiny">Before you fly: what still needs doing</span>
+          <span className="page-sub">Here is what still needs doing before you go.</span>
         </div>
         {tasksCard}
         {reserveCard}
@@ -185,7 +185,7 @@ export function Today(ctx) {
         <div className="today-head">
           <span className="today-kicker">Ended {shortDate(trip.end_date)}</span>
           <h2>Trip complete</h2>
-          <span className="muted tiny">A last look at what is still open</span>
+          <span className="page-sub">A last look at what is still open.</span>
         </div>
         {tasksCard}
         {stats}

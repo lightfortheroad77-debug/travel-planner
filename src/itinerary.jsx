@@ -2,13 +2,13 @@ import React, { useEffect, useRef, useState } from 'react';
 import { 
   Plus, Palette, Pencil, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, 
   ArrowLeft, MoreHorizontal, MapPin, Route, CalendarPlus, Copy, Trash2, 
-  Lightbulb, Clock3, LocateFixed, GripVertical 
+  Lightbulb, Clock3, LocateFixed, GripVertical, ArrowLeftRight 
 } from 'lucide-react';
 import { 
   supabase, blankActivity, clock, dayBase, dayCount, dayTitle, eventSort, 
   mapHref, offsetDate, parseTime, shortDate, todayIndex, tripDays 
 } from './lib.js';
-import { ActionMenu, Btn, Field, MapButton, Modal, Select, Status, TimeEntry, SectionTitle, Empty } from './ui.jsx';
+import { ActionMenu, Btn, Field, MapButton, Modal, Select, Status, TimeEntry, SectionTitle, Empty, confirmAsk } from './ui.jsx';
 
 const toneColors = { none: '', blue: 'tone-blue', green: 'tone-green', pink: 'tone-pink', amber: 'tone-amber', purple: 'tone-purple' };
 const reservationOptions = [{ value: 'none', label: 'Not needed' }, { value: 'to_reserve', label: 'To reserve' }, { value: 'reserved', label: 'Reserved' }];
@@ -50,7 +50,7 @@ function TitleTimeEditor({ n, ctx, onClose }) {
       onClose();
       toast('Day title and times saved together.');
     } catch (e) {
-      toast(e.message);
+      toast(e.message,'error');
     } finally {
       setSaving(false);
     }
@@ -58,23 +58,23 @@ function TitleTimeEditor({ n, ctx, onClose }) {
 
   return (
     <div className="inline-editor stack">
-      <h4>Quick Edit · Day {n}</h4>
+      <h4>Title and times for Day {n}</h4>
       <Field label="Day title">
         <input value={title} onChange={e => setTitle(e.target.value)} />
       </Field>
       {list.length > 0 && (
         <div className="stack compact">
-          <label className="small-heading">Start times</label>
+          <span className="small-heading">Start times</span>
           {list.map(e => (
             <div className="time-edit-row" key={e.id}>
-              <input aria-label={`Time for ${e.title}`} inputMode="numeric" placeholder="TBD" value={time[e.id] ?? ''} onChange={x => setTime(p => ({ ...p, [e.id]: x.target.value }))} />
+              <input aria-label={`Time for ${e.title}`} inputMode="numeric" placeholder="Not set" value={time[e.id] ?? ''} onChange={x => setTime(p => ({ ...p, [e.id]: x.target.value }))} />
               <span>{e.title}</span>
-              {parseTime(time[e.id] || '') === false && <small className="danger">Invalid</small>}
+              {parseTime(time[e.id] || '') === false && <small className="danger">Not a time</small>}
             </div>
           ))}
         </div>
       )}
-      <small className="muted">Type 930 for 09:30. Blank = TBD.</small>
+      <small className="muted">Type 930 for 09:30. Leave a time blank if it is not set yet.</small>
       <div className="row end">
         <Btn onClick={onClose}>Cancel</Btn>
         <Btn kind="primary" disabled={saving || !title.trim() || list.some(e => parseTime(time[e.id] || '') === false)} onClick={commit}>
@@ -118,29 +118,29 @@ function QuickAdd({ n, ctx, onClose, isIdea = false }) {
 
   return (
     <div className="inline-editor stack">
-      <h4>{isIdea ? 'Add idea' : `Quick Add · Day ${n}`}</h4>
-      
+      <h4>{isIdea ? 'Add an idea' : `Add to Day ${n}`}</h4>
+
+      <Field label={isIdea ? 'Place or activity' : 'Activity'}>
+        <input autoFocus value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Head to Enoshima" />
+      </Field>
+
       <Field label="Start time (optional)">
         <TimeEntry value={time} onChange={setTime} />
       </Field>
 
-      <Field label="Activity name">
-        <input autoFocus={isIdea} value={title} onChange={e => setTitle(e.target.value)} placeholder="Place or activity (e.g. Head to Enoshima)" />
-      </Field>
-
       {isIdea && (
         <>
-          <Field label="City / Area (optional)">
+          <Field label="City or area (optional)">
             <input list="known-cities" value={city} onChange={e => setCity(e.target.value)} placeholder="e.g. Kyoto" />
           </Field>
-          <Field label="Place / address (optional)">
+          <Field label="Place or address (optional)">
             <input value={place} onChange={e => setPlace(e.target.value)} />
           </Field>
         </>
       )}
 
       <Field label="Notes (optional)">
-        <textarea rows="3" style={{ minHeight: '90px', resize: 'vertical' }} value={notes} onChange={e => setNotes(e.target.value)} placeholder="Add notes..." />
+        <textarea rows="2" value={notes} onChange={e => setNotes(e.target.value)} />
       </Field>
 
       <div className="row end">
@@ -192,14 +192,14 @@ function ActivityEditor({ ctx, activity, onClose }) {
   }
 
   async function del() {
-    if (window.confirm(`Delete "${v.title}"?`)) {
+    if (await confirmAsk(`Delete "${v.title}"?`)) {
       const ok = await remove('activities', activity);
       if (ok) onClose();
     }
   }
 
   const dayOptions = [
-    { value: 'ideas', label: 'Unscheduled (Ideas Inbox)' },
+    { value: 'ideas', label: 'No day yet (Ideas)' },
     ...tripDays(trip).map(d => ({ value: String(d.n), label: `Day ${d.n} · ${dayTitle(ctx.data, d.n)}` }))
   ];
 
@@ -209,7 +209,7 @@ function ActivityEditor({ ctx, activity, onClose }) {
       <Field label="Name"><input value={v.title} onChange={e => update('title', e.target.value)} /></Field>
       
       <div className="form-grid">
-        <Field label="Assigned Day">
+        <Field label="Day">
           <Select value={v.day_number === null || v.day_number === 'ideas' ? 'ideas' : String(v.day_number)} onChange={x => update('day_number', x)} options={dayOptions} />
         </Field>
         <Field label="Start time (optional)">
@@ -219,23 +219,23 @@ function ActivityEditor({ ctx, activity, onClose }) {
 
       <div className="form-grid">
         <Field label="Type"><Select value={v.kind} onChange={x => update('kind', x)} options={typeOptions} /></Field>
-        <Field label="City / Area"><input list="known-cities" value={v.city_area} onChange={e => update('city_area', e.target.value)} placeholder="Optional" /></Field>
+        <Field label="City or area"><input list="known-cities" value={v.city_area} onChange={e => update('city_area', e.target.value)} /></Field>
       </div>
 
       {v.kind === 'transport' ? (
         <div className="form-grid">
-          <Field label="From (Origin)"><input value={v.origin} onChange={e => update('origin', e.target.value)} placeholder="e.g. Tokyo Station" /></Field>
-          <Field label="To (Destination)"><input value={v.destination} onChange={e => update('destination', e.target.value)} placeholder="e.g. Kyoto Station" /></Field>
+          <Field label="From"><input value={v.origin} onChange={e => update('origin', e.target.value)} placeholder="e.g. Tokyo Station" /></Field>
+          <Field label="To"><input value={v.destination} onChange={e => update('destination', e.target.value)} placeholder="e.g. Kyoto Station" /></Field>
         </div>
       ) : (
-        <Field label="Place / address"><input value={v.place} onChange={e => update('place', e.target.value)} /></Field>
+        <Field label="Place or address"><input value={v.place} onChange={e => update('place', e.target.value)} /></Field>
       )}
 
-      <Field label="Google Maps URL (optional)">
+      <Field label="Google Maps link (optional)">
         <input type="url" value={v.maps_url} onChange={e => update('maps_url', e.target.value)} placeholder="https://maps.app.goo.gl/..." />
       </Field>
 
-      <Field label="Reservation status">
+      <Field label="Reservation">
         <Select value={v.reservation_status} onChange={x => update('reservation_status', x)} options={reservationOptions} />
       </Field>
 
@@ -244,12 +244,12 @@ function ActivityEditor({ ctx, activity, onClose }) {
       </label>
 
       <Field label="Notes">
-        <textarea rows="4" style={{ minHeight: '100px', resize: 'vertical' }} value={v.notes} onChange={e => update('notes', e.target.value)} />
+        <textarea rows="3" value={v.notes} onChange={e => update('notes', e.target.value)} />
       </Field>
 
-      <div className="row between align-center">
-        <Btn kind="danger-button" onClick={del} type="button">
-          <Trash2 size={15} /> Delete
+      <div className="row between align-center editor-actions">
+        <Btn kind="danger-button" onClick={del} type="button" aria-label="Delete activity" title="Delete">
+          <Trash2 size={17} />
         </Btn>
         <div className="row">
           <Btn onClick={onClose} type="button">Cancel</Btn>
@@ -269,7 +269,7 @@ export function Overview(ctx) {
   const [adding, setAdding] = useState(null);
   const [palette, setPalette] = useState(null);
 
-  // Swap two days: drag a tile's grip onto another tile, or tap the grip to pick a day.
+  // Swap two days: drag a tile's day badge onto another tile, or choose "Swap with another day" in its menu.
   const [drag, setDrag] = useState(null);
   const [picker, setPicker] = useState(null);
   const [pickTarget, setPickTarget] = useState('');
@@ -292,7 +292,7 @@ export function Overview(ctx) {
       await refresh();
       toast(`Swapped Day ${a} and Day ${b}.`);
     } catch (e) {
-      toast(e.message);
+      toast(e.message,'error');
     } finally {
       setSwapping(false);
     }
@@ -351,7 +351,7 @@ export function Overview(ctx) {
     dragRef.current = null;
     setDrag(null);
     if (cancelled) return;
-    if (!d.moved) { setPickTarget(''); setPicker(d.from); return; }
+    if (!d.moved) { goDay(d.from); return; }
     if (d.over) swapDays(d.from, d.over);
   }
 
@@ -377,14 +377,14 @@ export function Overview(ctx) {
       color
     }, { onConflict: 'trip_id,day_number' });
 
-    if (error) toast(error.message);
+    if (error) toast(error.message,'error');
     else await refresh();
     setPalette(null);
   }
 
   return (
     <div className="stack spacious">
-      <SectionTitle title="Trip overview" sub="Overnight cities · Tap a day title to open it · Drag the grip to swap two days" />
+      <SectionTitle title="Itinerary" sub={`${days.length} ${days.length === 1 ? 'day' : 'days'}, ${shortDate(trip.start_date)} to ${shortDate(trip.end_date)}`} />
 
       {/* Horizontal Card Day Jumper Bar */}
       <div className="day-jumper-bar" role="navigation" aria-label="Day quick jump">
@@ -394,7 +394,7 @@ export function Overview(ctx) {
           return (
             <button
               key={d.n}
-              className={isFocused ? 'active' : ''}
+              className={`${isFocused ? 'active' : ''} ${isToday ? 'is-today' : ''}`}
               onClick={() => goDay(d.n)}
             >
               <strong>Day {d.n}</strong>
@@ -433,39 +433,36 @@ export function Overview(ctx) {
                   <div className="day-top">
                     <button
                       type="button"
-                      className="icon-button drag-handle"
-                      title="Drag onto another day to swap, or tap to choose a day"
-                      aria-label={`Swap Day ${n} with another day`}
+                      className="day-badge drag-handle"
+                      title="Tap to open the day. Drag onto another day to swap them."
+                      aria-label={`Open Day ${n}. Drag onto another day to swap them.`}
                       onPointerDown={e => startDrag(e, n)}
                       onPointerMove={moveDrag}
                       onPointerUp={() => endDrag(false)}
                       onPointerCancel={() => endDrag(true)}
                       onContextMenu={e => e.preventDefault()}
-                      onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setPickTarget(''); setPicker(n); } }}
+                      onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goDay(n); } }}
                     >
-                      <GripVertical size={18} />
+                      <GripVertical size={14} aria-hidden="true" />{n}
                     </button>
                     <button className="day-title-button" onClick={() => goDay(n)}>
                       <span className="muted tiny">
-                        Day {n} · {shortDate(d.date)}
+                        {shortDate(d.date)}
                         {today === n && <span className="today-label">Today</span>}
-                        {isPast && <span className="past-label">Passed</span>}
+                        {isPast && <span className="past-label">Past</span>}
                       </span>
                       <strong>{dayTitle(data, n)}</strong>
                     </button>
 
                     <div className="day-icons">
-                      <button className="icon-button" title="Card colour" aria-label="Change colour" onClick={() => { setPalette(p => p === n ? null : n); setEditing(null); setAdding(null); }}>
-                        <Palette size={17} />
-                      </button>
-                      <button className="icon-button" title="Edit title and times" aria-label="Edit title and times" onClick={() => { setEditing(p => p === n ? null : n); setAdding(null); setPalette(null); }}>
-                        <Pencil size={17} />
-                      </button>
-                      <button className="icon-button" title="Add activity" aria-label="Add activity" onClick={() => { setAdding(p => p === n ? null : n); setEditing(null); setPalette(null); }}>
-                        <Plus size={19} />
-                      </button>
-                      <button className="icon-button collapse-toggle" title={isCardExpanded ? "Collapse day" : "Expand day"} onClick={() => setExpanded(p => ({ ...p, [n]: !isCardExpanded }))}>
-                        {isCardExpanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+                      <ActionMenu label={`Options for Day ${n}`} items={[
+                        { label: 'Add activity', icon: <Plus size={17} />, onClick: () => { setExpanded(p => ({ ...p, [n]: true })); setAdding(n); setEditing(null); setPalette(null); } },
+                        { label: 'Edit title and times', icon: <Pencil size={16} />, onClick: () => { setExpanded(p => ({ ...p, [n]: true })); setEditing(n); setAdding(null); setPalette(null); } },
+                        { label: 'Change colour', icon: <Palette size={16} />, onClick: () => { setExpanded(p => ({ ...p, [n]: true })); setPalette(n); setEditing(null); setAdding(null); } },
+                        { label: 'Swap with another day', icon: <ArrowLeftRight size={16} />, onClick: () => { setPickTarget(''); setPicker(n); } }
+                      ]} />
+                      <button className="icon-button collapse-toggle" title={isCardExpanded ? 'Collapse day' : 'Expand day'} aria-label={isCardExpanded ? `Collapse Day ${n}` : `Expand Day ${n}`} aria-expanded={isCardExpanded} onClick={() => setExpanded(p => ({ ...p, [n]: !isCardExpanded }))}>
+                        {isCardExpanded ? <ChevronUp size={19} /> : <ChevronDown size={19} />}
                       </button>
                     </div>
                   </div>
@@ -481,7 +478,7 @@ export function Overview(ctx) {
                       {palette === n && (
                         <div className="palette-row">
                           {Object.keys(toneColors).map(color => (
-                            <button className={`palette ${toneColors[color]}`} title={color} aria-label={`Set ${color} colour`} key={color} onClick={() => setColor(n, color)}>
+                            <button className={`palette ${toneColors[color]}`} title={color === 'none' ? 'No colour' : color} aria-label={color === 'none' ? 'No colour' : `Set ${color} colour`} key={color} onClick={() => setColor(n, color)}>
                               {color === 'none' ? '×' : ''}
                             </button>
                           ))}
@@ -495,12 +492,12 @@ export function Overview(ctx) {
                           const isTrans = isTransportEvent(e);
 
                           return (
-                            <div className="overview-event" key={e.id}>
-                              <span className="event-time" style={isTrans ? { color: '#64748b' } : {}}>
-                                {clock(e.start_time)}
+                            <div className={`overview-event ${isTrans ? 'transport' : ''}`} key={e.id}>
+                              <span className="event-time">
+                                {clock(e.start_time) === 'TBD' ? '' : clock(e.start_time)}
                               </span>
                               <div className="event-text">
-                                <span style={isTrans ? { color: '#475569', fontStyle: 'italic', fontWeight: '400' } : { fontWeight: '600' }}>
+                                <span>
                                   {e.title}
                                 </span>
                                 <Status activity={e} />
@@ -509,10 +506,12 @@ export function Overview(ctx) {
                             </div>
                           );
                         })}
-                        {list.length === 0 && <span className="muted tiny">No activities yet</span>}
+                        {list.length === 0 && <span className="muted tiny">Nothing planned yet</span>}
                       </div>
 
-                      {adding === n && <QuickAdd n={n} ctx={ctx} onClose={() => setAdding(null)} />}
+                      {adding === n
+                        ? <QuickAdd n={n} ctx={ctx} onClose={() => setAdding(null)} />
+                        : <button type="button" className="text-button day-add" onClick={() => { setAdding(n); setEditing(null); setPalette(null); }}><Plus size={16} /> Add activity</button>}
                     </>
                   )}
 
@@ -530,7 +529,7 @@ export function Overview(ctx) {
 
       {drag && (
         <div className="drag-ghost" ref={ghostRef} style={{ transform: `translate(${(dragRef.current?.x ?? 0) + 14}px, ${(dragRef.current?.y ?? 0) + 14}px)` }}>
-          <GripVertical size={15} /> Day {drag.from} · {dayTitle(data, drag.from)}
+          <GripVertical size={15} /> Day {drag.from}{dayTitle(data, drag.from) !== `Day ${drag.from}` ? `: ${dayTitle(data, drag.from)}` : ''}
         </div>
       )}
 
@@ -575,19 +574,19 @@ export function EventCard({ ctx, event }) {
   }
 
   async function del() {
-    if (window.confirm(`Delete "${event.title}"?`)) await remove('activities', event);
+    if (await confirmAsk(`Delete "${event.title}"?`)) await remove('activities', event);
   }
 
   return (
-    <article className="event-card">
+    <article className={`event-card ${isTrans ? 'transport' : ''}`}>
       <div className="event-main">
-        <div className="event-time strong" style={isTrans ? { color: '#64748b' } : {}}>
-          {clock(event.start_time)}
+        <div className="event-time">
+          {clock(event.start_time) === 'TBD' ? '' : clock(event.start_time)}
         </div>
         
         {/* Tapping Title Opens Edit Mode Directly */}
         <button className="event-name-area" onClick={() => setEditor(v => !v)} title="Tap to edit activity">
-          <strong style={isTrans ? { color: '#475569', fontStyle: 'italic', fontWeight: '500' } : {}}>{event.title}</strong>
+          <strong>{event.title}</strong>
           {event.city_area && <span className="muted tiny">{event.city_area}</span>}
           <Status activity={event} />
           {event.notes && <span className="event-notes">{event.notes}</span>}
@@ -604,8 +603,8 @@ export function EventCard({ ctx, event }) {
       </div>
 
       {isTrans && !editor && (event.origin || event.destination) && (
-        <div className="event-route muted tiny" style={{ marginTop: '2px', color: '#64748b' }}>
-          {event.origin || 'Origin TBD'} → {event.destination || 'Destination TBD'}
+        <div className="event-route muted tiny">
+          {event.origin || 'Start not set'} to {event.destination || 'destination not set'}
         </div>
       )}
 
@@ -637,54 +636,55 @@ export function DayView(ctx) {
       color: current?.color || 'none'
     }, { onConflict: 'trip_id,day_number' });
 
-    if (error) toast(error.message);
+    if (error) toast(error.message,'error');
     else { await refresh(); setEditingNote(false); }
   }
 
   return (
-    <div className="stack spacious">
-      {/* Top Header Controls: Overview Back Button + Prev / Next Arrows */}
-      <div className="row between">
-        <Btn onClick={() => setPage('overview')}>
-          <ArrowLeft size={16} /> Overview
-        </Btn>
-        <div className="row">
-          <Btn disabled={n === 1} onClick={() => setDay(n - 1)}>
-            <ChevronLeft size={17} /> Prev
-          </Btn>
-          <Btn disabled={n === dayCount(trip)} onClick={() => setDay(n + 1)}>
-            Next <ChevronRight size={17} />
-          </Btn>
+    <div className="stack spacious page-narrow">
+      <div className="day-nav">
+        <button type="button" className="text-button" onClick={() => setPage('overview')}>
+          <ChevronLeft size={18} /> Itinerary
+        </button>
+        <div className="row compact">
+          <button type="button" className="icon-button" disabled={n === 1} onClick={() => setDay(n - 1)} aria-label="Previous day" title="Previous day">
+            <ChevronLeft size={21} />
+          </button>
+          <button type="button" className="icon-button" disabled={n === dayCount(trip)} onClick={() => setDay(n + 1)} aria-label="Next day" title="Next day">
+            <ChevronRight size={21} />
+          </button>
         </div>
       </div>
 
-      {/* Horizontally Scrollable Day Strip */}
       <div className="day-strip">
         {days.map(d => (
-          <button key={d.n} className={n === d.n ? 'active' : ''} onClick={() => setDay(d.n)}>
+          <button key={d.n} className={`${n === d.n ? 'active' : ''} ${todayIndex(trip) === d.n ? 'is-today' : ''}`} onClick={() => setDay(d.n)} aria-current={n === d.n ? 'true' : undefined}>
             <strong>Day {d.n}</strong>
             <span>{shortDate(d.date)}</span>
           </button>
         ))}
       </div>
 
-      <div className="day-page-title">
-        <span className="eyebrow">Day {n} · {shortDate(offsetDate(trip.start_date, n - 1))}</span>
-        <h1>{dayTitle(data, n)}</h1>
+      <div className={`day-hero ${toneColors[current?.color || 'none']}`}>
+        <span className="day-badge static" aria-hidden="true">{n}</span>
+        <div>
+          <span className="eyebrow">{shortDate(offsetDate(trip.start_date, n - 1))}, {dayBase(trip, data, n)}</span>
+          <h1>{dayTitle(data, n)}</h1>
+        </div>
       </div>
 
       {(current?.notes || editingNote) && (
         <div className="note-box">
           <div className="row between">
-            <strong>Day notes</strong>
-            <Btn onClick={() => { setEditingNote(v => !v); setNote(current?.notes || ''); }}><Pencil size={14} /> Edit</Btn>
+            <strong>Notes for the day</strong>
+            {!editingNote && <Btn kind="ghost" onClick={() => { setEditingNote(true); setNote(current?.notes || ''); }}><Pencil size={15} /> Edit</Btn>}
           </div>
           {editingNote ? (
             <div className="stack">
-              <textarea value={note} onChange={e => setNote(e.target.value)} rows="4" style={{ minHeight: '100px', resize: 'vertical' }} />
+              <textarea value={note} onChange={e => setNote(e.target.value)} rows="4" />
               <div className="row end">
                 <Btn onClick={() => setEditingNote(false)}>Cancel</Btn>
-                <Btn kind="primary" onClick={saveNote}>Save</Btn>
+                <Btn kind="primary" onClick={saveNote}>Save notes</Btn>
               </div>
             </div>
           ) : <p>{current?.notes}</p>}
@@ -692,19 +692,18 @@ export function DayView(ctx) {
       )}
 
       <div className="section-title">
-        <h2>Timeline</h2>
-        <Btn kind="primary" onClick={() => setAdding(v => !v)}><Plus size={16} /> Add activity</Btn>
+        <h2>Plan</h2>
+        <Btn kind="primary" onClick={() => setAdding(v => !v)}><Plus size={17} /> Add activity</Btn>
       </div>
 
       {adding && <QuickAdd n={n} ctx={ctx} onClose={() => setAdding(false)} />}
 
-      <div className="stack compact">
-        {list.map(e => <EventCard key={e.id} ctx={ctx} event={e} />)}
-        {list.length === 0 && <Empty text="No activities planned yet. Add one above, or plan something from Ideas." />}
-      </div>
+      {list.length > 0
+        ? <div className={`card timeline ${toneColors[current?.color || 'none']}`}>{list.map(e => <EventCard key={e.id} ctx={ctx} event={e} />)}</div>
+        : <Empty text="Nothing planned for this day yet." action={<Btn onClick={() => setPage('ideas')}><Lightbulb size={16} /> Pick from Ideas</Btn>} />}
 
       {!current?.notes && !editingNote && (
-        <Btn className="subtle-action" onClick={() => { setEditingNote(true); setNote(''); }}>+ Add day notes</Btn>
+        <Btn className="subtle-action" onClick={() => { setEditingNote(true); setNote(''); }}><Plus size={16} /> Add notes for the day</Btn>
       )}
     </div>
   );
@@ -732,10 +731,10 @@ export function Ideas(ctx) {
 
   return (
     <div className="stack spacious">
-      <SectionTitle title="Ideas inbox" sub={`${ideas.length} unscheduled ideas · Organise by city without choosing a day`} action={<Btn kind="primary" onClick={() => setQuick(v => !v)}><Plus size={16} /> Add idea</Btn>} />
+      <SectionTitle title="Ideas" sub={`${ideas.length} ${ideas.length === 1 ? 'idea' : 'ideas'} not yet on a day`} action={<Btn kind="primary" onClick={() => setQuick(v => !v)}><Plus size={17} /> Add idea</Btn>} />
       {quick && <QuickAdd isIdea ctx={ctx} onClose={() => setQuick(false)} />}
-      <div className="row wrap">
-        <input className="search-field" placeholder="Search places, notes or city..." value={search} onChange={e => setSearch(e.target.value)} />
+      <div className="idea-tools">
+        <input className="search-field" type="search" aria-label="Search ideas" placeholder="Search ideas" value={search} onChange={e => setSearch(e.target.value)} />
         <Select value={city} onChange={setCity} options={[{ value: 'all', label: 'All cities' }, ...cities.map(c => ({ value: c, label: c })), { value: 'unsorted', label: 'Unsorted' }]} />
       </div>
       <div className="ideas-grid">
@@ -747,14 +746,14 @@ export function Ideas(ctx) {
                 <button className="event-name-area" onClick={() => setEditor(p => p === a.id ? null : a.id)} title="Tap to edit idea">
                   <div className="row compact align-center">
                     {clock(a.start_time) !== 'TBD' && <span className="muted tiny strong">{clock(a.start_time)} ·</span>}
-                    <strong style={isTrans ? { color: '#475569', fontStyle: 'italic' } : {}}>{a.title}</strong>
+                    <strong className={isTrans ? 'transport-title' : ''}>{a.title}</strong>
                   </div>
                   {a.city_area && <div><span className="tag">{a.city_area}</span></div>}
                 </button>
                 <div className="row">
                   <MapButton activity={a} />
                   <ActionMenu items={[
-                    { label: 'Delete', icon: <Trash2 size={15} />, danger: true, onClick: () => { if (window.confirm(`Delete "${a.title}"?`)) remove('activities', a); } }
+                    { label: 'Delete', icon: <Trash2 size={15} />, danger: true, onClick: async () => { if (await confirmAsk(`Delete "${a.title}"?`)) remove('activities', a); } }
                   ]} />
                 </div>
               </div>
@@ -763,9 +762,9 @@ export function Ideas(ctx) {
               {editor === a.id && <ActivityEditor key={a.id} ctx={ctx} activity={a} onClose={() => setEditor(null)} />}
               {planning === a.id ? (
                 <div className="inline-editor stack">
-                  <strong>Plan this activity</strong>
+                  <strong>Add to a day</strong>
                   <Field label="Day">
-                    <Select value={String(dest)} onChange={v => setDest(Number(v))} options={tripDays(trip).map(d => ({ value: String(d.n), label: `Day ${d.n} · ${dayTitle(data, d.n)}` }))} />
+                    <Select value={String(dest)} onChange={v => setDest(Number(v))} options={tripDays(trip).map(d => ({ value: String(d.n), label: dayTitle(data, d.n) === `Day ${d.n}` ? `Day ${d.n}, ${shortDate(d.date)}` : `Day ${d.n}: ${dayTitle(data, d.n)}` }))} />
                   </Field>
                   <Field label="Start time (optional)"><TimeEntry value={time} onChange={setTime} /></Field>
                   <div className="row end">
@@ -780,14 +779,14 @@ export function Ideas(ctx) {
                     setDest(Math.min(dayCount(trip), a.city_area?.toLowerCase().includes('kyoto') ? 8 : a.city_area?.toLowerCase().includes('osaka') ? 12 : 1));
                     setTime(clock(a.start_time) === 'TBD' ? null : clock(a.start_time));
                   }}>
-                    <CalendarPlus size={15} /> Plan day
+                    <CalendarPlus size={16} /> Add to a day
                   </Btn>
                 </div>
               )}
             </article>
           );
         })}
-        {filtered.length === 0 && <Empty text="No matching ideas. Add a place or change the filter." />}
+        {filtered.length === 0 && <Empty text={ideas.length ? 'No ideas match this search.' : 'Park places here until you know which day they fit.'} />}
       </div>
       <datalist id="known-cities">{cities.map(c => <option key={c} value={c}/>)}</datalist>
     </div>
