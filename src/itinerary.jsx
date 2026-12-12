@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { 
   Plus, Palette, Pencil, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, 
   ArrowLeft, MoreHorizontal, MapPin, Route, CalendarPlus, Copy, Trash2, 
-  Lightbulb, Clock3, LocateFixed, GripVertical, ArrowLeftRight 
+  Lightbulb, Clock3, LocateFixed, GripVertical, ArrowLeftRight,
+  Utensils, TrainFront, Plane, Car, Bus, Footprints, BedDouble, ShoppingBag, Sparkles, House
 } from 'lucide-react';
 import { 
   supabase, blankActivity, clock, dayBase, dayCount, dayTitle, eventSort, 
@@ -262,6 +263,61 @@ function ActivityEditor({ ctx, activity, onClose }) {
   );
 }
 
+// Pick a small icon for each activity so food, transport, stays and shopping are easy to tell apart.
+// The Type field wins; otherwise the title gives a hint.
+const has = (re, t) => re.test(t);
+export function eventIcon(e) {
+  const t = (e.title || '').toLowerCase();
+  const transportIcon = () => {
+    if (has(/\b(flight|plane|fly|airport|haneda|narita|kansai)\b/, t)) return Plane;
+    if (has(/\b(taxi|car|drive|transfer|uber|go app)\b/, t)) return Car;
+    if (has(/\bbus\b/, t)) return Bus;
+    if (has(/\bwalk/, t)) return Footprints;
+    return TrainFront;
+  };
+  if (e.kind === 'food') return Utensils;
+  if (isTransportEvent(e)) return transportIcon();
+  if (has(/\b(hotel|check[- ]?in|check[- ]?out|airbnb|ryokan|stay)\b/, t)) return BedDouble;
+  if (has(/\b(leave house|home sweet home)\b/, t)) return House;
+  if (has(/\b(shop|shopping|mall|uniqlo|muji|itoya|market|supermarket|souvenir|daimaru|don quijote|loft)/, t)) return ShoppingBag;
+  if (has(/\b(breakfast|brunch|lunch|dinner|supper|snacks?|cafe|café|coffee|bakery|ramen|sushi|soba|udon|restaurant|food|eat|dessert|sweets|gyukatsu|omurice|tsujihan)/, t)) return Utensils;
+  return Sparkles;
+}
+
+function EventMark({ event }) {
+  const Icon = eventIcon(event);
+  return <span className="event-mark" aria-hidden="true"><Icon size={13} strokeWidth={2.4} /></span>;
+}
+
+// Lays day tiles out in columns. Each tile goes into whichever column is shortest so far,
+// so days stay roughly in order left to right without the blank gaps of a plain grid.
+function MasonryGrid({ items, minWidth = 290, gap = 12 }) {
+  const ref = useRef(null);
+  const [cols, setCols] = useState(1);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(([entry]) => {
+      const w = entry.contentRect.width;
+      setCols(Math.max(1, Math.min(4, Math.floor((w + gap) / (minWidth + gap)))));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [minWidth, gap]);
+  const columns = Array.from({ length: cols }, () => ({ h: 0, items: [] }));
+  items.forEach(item => {
+    let best = columns[0];
+    columns.forEach(c => { if (c.h < best.h - 0.5) best = c; });
+    best.items.push(item);
+    best.h += item.weight;
+  });
+  return (
+    <div className="overview-grid masonry" ref={ref} style={{ '--cols': cols }}>
+      {columns.map((c, i) => <div className="masonry-col" key={i}>{c.items.map(item => item.node)}</div>)}
+    </div>
+  );
+}
+
 export function Overview(ctx) {
   const { trip, data, focused, setFocused, goDay, refresh, toast } = ctx;
   const [expanded, setExpanded] = useState({});
@@ -411,8 +467,7 @@ export function Overview(ctx) {
             <span className="muted tiny">{group.days.length} {group.days.length === 1 ? 'day' : 'days'}</span>
           </div>
 
-          <div className="overview-grid">
-            {group.days.map(d => {
+          <MasonryGrid items={group.days.map(d => {
               const n = d.n;
               const meta = data.trip_days.find(x => x.day_number === n);
               const list = activityList(data, n);
@@ -421,8 +476,9 @@ export function Overview(ctx) {
               const isCardExpanded = expanded[n] ?? !isPast;
 
               const areas = [...new Set(list.map(a => a.city_area).filter(c => c && c.toLowerCase() !== group.name.toLowerCase()))];
+              const weight = isCardExpanded ? 3 + list.length + list.filter(e => e.reservation_status !== 'none').length * 0.6 + (areas.length ? 1 : 0) : 2;
 
-              return (
+              return { key: n, weight, node: (
                 <article
                   id={`overview-day-${n}`}
                   key={n}
@@ -493,6 +549,7 @@ export function Overview(ctx) {
 
                           return (
                             <div className={`overview-event ${isTrans ? 'transport' : ''}`} key={e.id}>
+                              <EventMark event={e} />
                               <span className="event-time">
                                 {clock(e.start_time) === 'TBD' ? '' : clock(e.start_time)}
                               </span>
@@ -521,9 +578,8 @@ export function Overview(ctx) {
                     </div>
                   )}
                 </article>
-              );
-            })}
-          </div>
+              ) };
+            })} />
         </section>
       ))}
 
@@ -579,6 +635,7 @@ export function EventCard({ ctx, event }) {
 
   return (
     <article className={`event-card ${isTrans ? 'transport' : ''}`}>
+      <EventMark event={event} />
       <div className="event-main">
         <div className="event-time">
           {clock(event.start_time) === 'TBD' ? '' : clock(event.start_time)}
