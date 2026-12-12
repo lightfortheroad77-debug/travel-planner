@@ -1,10 +1,8 @@
 /* Travel Dashboard design system
    Idea: a pocket timetable. Each day is a line with its own colour, its number is the
-   station marker, and activities are stops along a rail. Headings and figures are set in a
-   condensed signage face; everything else stays quiet and uses the device's own font. */
+   station marker, and activities are stops along a rail. All text uses Inter where
+   available, falling back to the device's own font (the app's original typeface). */
 
-@font-face{font-family:'Barlow Semi Condensed';src:url('./fonts/BarlowSemiCondensed-SemiBold.woff') format('woff');font-weight:600;font-style:normal;font-display:swap}
-@font-face{font-family:'Barlow Semi Condensed';src:url('./fonts/BarlowSemiCondensed-Bold.woff') format('woff');font-weight:700;font-style:normal;font-display:swap}
 
 /* ---------- Tokens ---------- */
 :root{
@@ -15,8 +13,8 @@
   --warn:#8a5000; --warn-soft:#fdf0d8;
   --bad:#b3261e; --bad-soft:#fdebe9; --bad-line:#f0c4c0;
   --day:#8892a0;
-  --font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
-  --font-display:'Barlow Semi Condensed','Arial Narrow',-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --font-ui:Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --font-display:var(--font-ui);
   --tap:40px; --gutter:32px; --bottom-nav-h:0px;
   font-family:var(--font-ui);color:var(--ink);background:var(--bg);
   font-synthesis:none;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;
@@ -31,7 +29,7 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 button:disabled{opacity:.45;cursor:not-allowed}
 a{color:inherit}
 h1,h2,h3,h4,p{margin:0}
-h1,h2,h3{font-family:var(--font-display);line-height:1.12;letter-spacing:0}
+h1,h2,h3{font-family:var(--font-display);line-height:1.12;letter-spacing:-.02em}
 h1{font-size:2.1rem;font-weight:700}
 h2{font-size:1.8rem;font-weight:700}
 h3{font-size:1.3rem;font-weight:600}
@@ -481,7 +479,7 @@ input[type=checkbox]:disabled{opacity:.5}
 @media(max-width:460px){
   .form-grid{grid-template-columns:1fr}
   .money-grid{gap:8px}
-  .money-grid strong{font-size:1.35rem}
+  .money-grid strong{font-size:1.15rem;letter-spacing:-.02em}
   .idea-tools{grid-template-columns:1fr}
   .today-next-time{min-width:84px;padding:14px 12px}
 }
