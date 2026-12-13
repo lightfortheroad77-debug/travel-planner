@@ -289,33 +289,28 @@ function EventMark({ event }) {
   return <span className="event-mark" aria-hidden="true"><Icon size={13} strokeWidth={2.4} /></span>;
 }
 
-// Lays day tiles out in columns. Each tile goes into whichever column is shortest so far,
-// so days stay roughly in order left to right without the blank gaps of a plain grid.
-function MasonryGrid({ items, minWidth = 290, gap = 12 }) {
-  const ref = useRef(null);
+// Day tiles sit in a plain grid, in day order left to right. When there is more than one
+// column, long days show their first few activities with a "Show more" button so a row of
+// tiles stays roughly the same height.
+const CLAMP = 7;
+function useColumnCount(ref, minWidth = 290, gap = 12) {
   const [cols, setCols] = useState(1);
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(([entry]) => {
-      const w = entry.contentRect.width;
-      setCols(Math.max(1, Math.min(4, Math.floor((w + gap) / (minWidth + gap)))));
+      setCols(Math.max(1, Math.floor((entry.contentRect.width + gap) / (minWidth + gap))));
     });
     ro.observe(el);
     return () => ro.disconnect();
   }, [minWidth, gap]);
-  const columns = Array.from({ length: cols }, () => ({ h: 0, items: [] }));
-  items.forEach(item => {
-    let best = columns[0];
-    columns.forEach(c => { if (c.h < best.h - 0.5) best = c; });
-    best.items.push(item);
-    best.h += item.weight;
-  });
-  return (
-    <div className="overview-grid masonry" ref={ref} style={{ '--cols': cols }}>
-      {columns.map((c, i) => <div className="masonry-col" key={i}>{c.items.map(item => item.node)}</div>)}
-    </div>
-  );
+  return cols;
+}
+
+function DayGrid({ children }) {
+  const ref = useRef(null);
+  const cols = useColumnCount(ref);
+  return <div className="overview-grid" ref={ref}>{children(cols)}</div>;
 }
 
 export function Overview(ctx) {
@@ -324,6 +319,7 @@ export function Overview(ctx) {
   const [editing, setEditing] = useState(null);
   const [adding, setAdding] = useState(null);
   const [palette, setPalette] = useState(null);
+  const [showAll, setShowAll] = useState({});
 
   // Swap two days: drag a tile's day badge onto another tile, or choose "Swap with another day" in its menu.
   const [drag, setDrag] = useState(null);
@@ -467,7 +463,7 @@ export function Overview(ctx) {
             <span className="muted tiny">{group.days.length} {group.days.length === 1 ? 'day' : 'days'}</span>
           </div>
 
-          <MasonryGrid items={group.days.map(d => {
+          <DayGrid>{cols => group.days.map(d => {
               const n = d.n;
               const meta = data.trip_days.find(x => x.day_number === n);
               const list = activityList(data, n);
@@ -476,9 +472,10 @@ export function Overview(ctx) {
               const isCardExpanded = expanded[n] ?? !isPast;
 
               const areas = [...new Set(list.map(a => a.city_area).filter(c => c && c.toLowerCase() !== group.name.toLowerCase()))];
-              const weight = isCardExpanded ? 3 + list.length + list.filter(e => e.reservation_status !== 'none').length * 0.6 + (areas.length ? 1 : 0) : 2;
+              const clamped = cols > 1 && !showAll[n] && list.length > CLAMP + 1;
+              const shown = clamped ? list.slice(0, CLAMP) : list;
 
-              return { key: n, weight, node: (
+              return (
                 <article
                   id={`overview-day-${n}`}
                   key={n}
@@ -544,7 +541,7 @@ export function Overview(ctx) {
                       {editing === n && <TitleTimeEditor n={n} ctx={ctx} onClose={() => setEditing(null)} />}
 
                       <div className="overview-events">
-                        {list.map(e => {
+                        {shown.map(e => {
                           const isTrans = isTransportEvent(e);
 
                           return (
@@ -565,6 +562,16 @@ export function Overview(ctx) {
                         })}
                         {list.length === 0 && <span className="muted tiny">Nothing planned yet</span>}
                       </div>
+                      {clamped && (
+                        <button type="button" className="text-button day-more" onClick={() => setShowAll(p => ({ ...p, [n]: true }))}>
+                          <ChevronDown size={16} /> Show {list.length - CLAMP} more
+                        </button>
+                      )}
+                      {cols > 1 && showAll[n] && list.length > CLAMP + 1 && (
+                        <button type="button" className="text-button day-more" onClick={() => setShowAll(p => ({ ...p, [n]: false }))}>
+                          <ChevronUp size={16} /> Show less
+                        </button>
+                      )}
 
                       {adding === n
                         ? <QuickAdd n={n} ctx={ctx} onClose={() => setAdding(null)} />
@@ -578,8 +585,8 @@ export function Overview(ctx) {
                     </div>
                   )}
                 </article>
-              ) };
-            })} />
+              );
+            })}</DayGrid>
         </section>
       ))}
 
