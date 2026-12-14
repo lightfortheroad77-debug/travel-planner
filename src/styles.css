@@ -161,6 +161,8 @@ input[type=checkbox]:disabled{opacity:.5}
 .sidebar{position:sticky;top:0;height:100vh;background:var(--paper);width:232px;min-width:232px;padding:22px 14px;display:flex;flex-direction:column;gap:28px;border-right:1px solid var(--line)}
 .brand{display:flex;align-items:center;gap:10px;color:var(--ink);font-family:var(--font-display);font-size:1.3rem;font-weight:700;padding:0 8px}
 .brand svg{color:var(--brand)}
+.brand img{width:30px;height:30px;flex-shrink:0;display:block}
+.brand.large img{width:40px;height:40px}
 .brand.large{font-size:1.7rem;padding:0}
 .sidebar nav{display:flex;flex-direction:column;gap:2px}
 .sidebar nav button,.sidebar-footer button{border:0;background:transparent;display:flex;align-items:center;gap:12px;min-height:44px;padding:0 12px;border-radius:12px;text-align:left;font-weight:600;font-size:.9rem;color:var(--ink-2)}
