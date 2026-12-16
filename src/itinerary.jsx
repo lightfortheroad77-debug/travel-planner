@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import { 
   supabase, blankActivity, clock, dayBase, dayCount, dayTitle, eventSort, 
-  directionsHref, offsetDate, parseTime, shortDate, stopName, todayIndex, tripDays 
+  directionsHref, offsetDate, parseTime, routeEnd, shortDate, stopName, todayIndex, tripDays 
 } from './lib.js';
 import { ActionMenu, Btn, DirectionsButton, Field, MapButton, Modal, Select, Status, TimeEntry, SectionTitle, Empty, confirmAsk } from './ui.jsx';
 
@@ -206,7 +206,6 @@ function ActivityEditor({ ctx, activity, onClose }) {
     .map(a => ({ ...a, start_time: a.start_time ? clock(a.start_time) : null })).sort(eventSort);
   const prev = before[before.findIndex(a => a.id === activity.id) - 1];
   const prevStop = prev && !isTransportEvent(prev) ? stopName(prev) : '';
-  const goingTo = stopName(v);
 
   const dayOptions = [
     { value: 'ideas', label: 'No day yet (Ideas)' },
@@ -241,12 +240,14 @@ function ActivityEditor({ ctx, activity, onClose }) {
         <>
           <Field label="Place or address"><input value={v.place} onChange={e => update('place', e.target.value)} placeholder="e.g. Itoya Ginza" /></Field>
           <div className="directions-field">
-            <Field label="Directions from (optional)" help={v.origin.trim() && goingTo ? `Opens Google Maps from ${v.origin.trim()} to ${goingTo}.${v.place.trim() ? '' : ' Fill in the place above if Maps finds the wrong spot.'}` : undefined}>
-              <input value={v.origin} onChange={e => update('origin', e.target.value)} placeholder="Where you are coming from" />
-            </Field>
+            <div className="form-grid">
+              <Field label="From"><input value={v.origin} onChange={e => update('origin', e.target.value)} placeholder="e.g. Tokyo Station" /></Field>
+              <Field label="To"><input value={v.destination} onChange={e => update('destination', e.target.value)} placeholder={stopName(v) || 'This activity'} /></Field>
+            </div>
             {prevStop && v.origin.trim() !== prevStop && (
               <button type="button" className="text-button" onClick={() => update('origin', prevStop)}><Route size={16} /> Use previous stop: {prevStop}</button>
             )}
+            <small className="muted">For directions, fill in From. Leave To blank to go to {stopName(v) || 'this activity'}.</small>
           </div>
         </>
       )}
@@ -698,7 +699,7 @@ export function EventCard({ ctx, event }) {
 
       {directions && !editor && (
         <div className="event-route muted tiny">
-          {event.origin} to {stopName(event)}
+          {event.origin} to {routeEnd(event)}
         </div>
       )}
 

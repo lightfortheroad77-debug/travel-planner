@@ -16,9 +16,11 @@ export function mapHref(a){const custom=(a.maps_url||'').trim();if(custom){try{c
 // Directions to a normal activity from another stop. Transport cards keep their own From/To route in mapHref.
 // No travel mode is set, so Google Maps picks walking or transit to suit the distance.
 export function stopName(a){const place=(a.place||'').trim();return place||[a.title,a.city_area].map(x=>(x||'').trim()).filter(Boolean).join(', ');}
-export function directionsHref(a){const from=(a.origin||'').trim(),to=stopName(a);if(a.kind==='transport'||!from||!to)return null;return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(from)}&destination=${encodeURIComponent(to)}`;}
+// Where an activity's route ends: its To box, or the activity itself when that is blank.
+export function routeEnd(a){return (a.destination||'').trim()||stopName(a);}
+export function directionsHref(a){const from=(a.origin||'').trim(),to=routeEnd(a);if(a.kind==='transport'||!from||!to)return null;return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(from)}&destination=${encodeURIComponent(to)}`;}
 // Directions from wherever the phone is: with no origin in the link, Google Maps starts from the current location.
-export function directionsHereHref(a){const to=(a.kind==='transport'?a.destination:a.place||(a.origin?.trim()?stopName(a):''))||'';return to.trim()?`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(to.trim())}`:null;}
+export function directionsHereHref(a){const to=(a.kind==='transport'?a.destination:a.destination?.trim()||a.place||(a.origin?.trim()?stopName(a):''))||'';return to.trim()?`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(to.trim())}`:null;}
 // Activities marked "To discuss" (stored in the action_needed column), in day order with undated ideas last.
 export function toDiscuss(rows){return rows.activities.filter(a=>a.action_needed).sort((a,b)=>(a.day_number??999)-(b.day_number??999)||eventSort(a,b));}
 // The first line of a note is the one shown on Today.
