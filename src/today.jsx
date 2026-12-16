@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
-import { MapPin, Route, ChevronRight, Plus } from 'lucide-react';
-import { todayIndex, dayCount, dayBase, dayTitle, shortDate, offsetDate, eventSort, clock, mapHref, directionsHref, money } from './lib.js';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { MapPin, Navigation, Route, ChevronRight, Plus } from 'lucide-react';
+import { todayIndex, dayCount, dayBase, dayTitle, shortDate, offsetDate, eventSort, clock, mapHref, directionsHref, directionsHereHref, firstLine, toDiscuss, money } from './lib.js';
 import { Btn, DirectionsButton, Status, Tick, useLinger } from './ui.jsx';
 import { committedOf, paidOf, owedOf } from './expenses.jsx';
 
@@ -12,13 +12,44 @@ function nowIn(timeZone) {
 const daysBetween = (from, to) => Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86400000);
 const sum = (list, fn) => list.reduce((s, x) => s + fn(x), 0);
 
+// Web links in a note, shown by site name so long addresses stay readable.
+function linkify(text) {
+  return text.split(/(https?:\/\/[^\s]+)/g).map((part, i) => {
+    if (i % 2 === 0) return part;
+    let name = part;
+    try { name = new URL(part).hostname.replace(/^www\./, ''); } catch {}
+    return <a key={i} href={part} target="_blank" rel="noopener noreferrer">{name}</a>;
+  });
+}
+
+// Up next shows the first line of the note; "More" appears only when there is more to read.
+function NextNote({ text }) {
+  const full = (text || '').trim(), line = firstLine(text);
+  const [open, setOpen] = useState(false);
+  const [cut, setCut] = useState(false);
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const check = () => { if (ref.current) setCut(ref.current.scrollWidth > ref.current.clientWidth); };
+    check();
+    window.addEventListener('resize', check);
+    return () => window.removeEventListener('resize', check);
+  }, [line, open]);
+  if (!full) return null;
+  return (
+    <div className={`today-next-note ${open ? 'open' : ''}`}>
+      {open ? <p>{linkify(full)}</p> : <p className="one-line" ref={ref}>{linkify(line)}</p>}
+      {(open || cut || full !== line) && <button type="button" aria-expanded={open} onClick={() => setOpen(v => !v)}>{open ? 'Show less' : 'More'}</button>}
+    </div>
+  );
+}
+
 function PlanRow({ label, activity, onOpen }) {
   const href = mapHref(activity);
   return (
     <div className="today-row">
       <button type="button" className="today-row-main" onClick={onOpen}>
         <span className="today-row-time">{label}</span>
-        <span className="today-row-text"><strong>{activity.title}</strong><Status activity={activity} /></span>
+        <span className="today-row-text"><strong>{activity.title}</strong><Status activity={activity} />{firstLine(activity.notes) && <small className="today-row-note">{firstLine(activity.notes)}</small>}</span>
       </button>
       <DirectionsButton activity={activity} />
       {href && <a className="icon-button" href={href} target="_blank" rel="noopener noreferrer" aria-label={`Open ${activity.title} in Google Maps`}>{activity.kind === 'transport' ? <Route size={18} /> : <MapPin size={18} />}</a>}
@@ -93,6 +124,31 @@ export function Today(ctx) {
     ...data.activities.filter(a => a.reservation_status === 'to_reserve' && a.day_number).map(a => ({ key: `a-${a.id}`, label: `Day ${a.day_number}`, title: a.title, sortKey: offsetDate(trip.start_date, a.day_number - 1), open: () => goDay(a.day_number), table: 'activities', id: a.id }))
   ].sort((a, b) => a.sortKey.localeCompare(b.sortKey));
 
+  // Undecided activities to talk through before the trip
+  const discuss = toDiscuss(data);
+  async function finishDiscuss(a) {
+    if (await save('activities', { action_needed: false }, a.id)) toast(`Decided: ${a.title}`, 'info', { label: 'Undo', run: () => save('activities', { action_needed: true }, a.id) });
+  }
+  const discussCard = discuss.length > 0 && (
+    <section className="card today-list">
+      <div className="row between today-list-head"><h3>To discuss</h3><span className="flag discuss">{discuss.length} undecided</span></div>
+      {discuss.slice(0, 4).map(a => {
+        const key = `d-${a.id}`;
+        return (
+          <div className={`today-row today-task ${leaving[key] ? `row-${leaving[key]}` : ''}`} key={key}>
+            <Tick on={!!leaving[key]} label={leaving[key] ? `Keep "${a.title}" to discuss` : `Mark "${a.title}" as decided`} onClick={() => linger(key, () => finishDiscuss(a))} />
+            <button type="button" className="today-row-main" onClick={() => a.day_number ? goDay(a.day_number) : setPage('ideas')}>
+              <span className="today-row-time">{a.day_number ? `Day ${a.day_number}` : 'Idea'}</span>
+              <span className="today-row-text"><strong className={leaving[key] ? 'strike' : ''}>{a.title}</strong>{leaving[key] ? <small className="muted">Decided</small> : firstLine(a.notes) && <small className="today-row-note">{firstLine(a.notes)}</small>}</span>
+            </button>
+            <ChevronRight size={16} className="muted" aria-hidden="true" />
+          </div>
+        );
+      })}
+      {discuss.length > 4 && <button type="button" className="text-button" onClick={() => setPage('todos')}>See all {discuss.length} in To-dos</button>}
+    </section>
+  );
+
   // Packing
   const packed = data.packing_items.filter(i => i.packed).length;
 
@@ -100,9 +156,16 @@ export function Today(ctx) {
   const plan = n ? data.activities.filter(a => a.day_number === n).sort(eventSort) : [];
   const next = plan.find(a => a.start_time && clock(a.start_time) >= time) || null;
   const rest = plan.filter(a => a !== next && (!a.start_time || clock(a.start_time) >= time));
-  const earlier = plan.length - rest.length - (next ? 1 : 0);
+  // What you are probably doing now: whatever started last. After the day's final stop it stays for two hours.
+  const minutes = t => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  const started = plan.filter(a => a.start_time && clock(a.start_time) < time);
+  const lastStart = started.length ? clock(started[started.length - 1].start_time) : null;
+  const now = lastStart && (next || minutes(time) - minutes(lastStart) <= 120) ? started.filter(a => clock(a.start_time) === lastStart) : [];
+  const earlier = started.length - now.length;
   const stay = data.stays.find(s => s.check_in <= date && s.check_out > date);
-  const nextHref = next ? directionsHref(next) || mapHref(next) : null;
+  const hereHref = next ? directionsHereHref(next) : null;
+  const pinHref = next && !hereHref ? mapHref(next) : null;
+  const plannedHref = next ? directionsHref(next) || (next.kind === 'transport' && next.origin && next.destination ? mapHref(next) : null) : null;
 
   const reserveCard = toReserve.length > 0 && (
     <section className="card today-list">
@@ -144,19 +207,32 @@ export function Today(ctx) {
           {(dayTitle(data, n) !== `Day ${n}` || stay) && <span className="page-sub">{[dayTitle(data, n) !== `Day ${n}` ? dayTitle(data, n) : '', stay ? `Staying at ${stay.name}` : ''].filter(Boolean).join('. ')}</span>}
         </div>
 
+        {now.length > 0 && (
+          <section className="card today-list today-now">
+            {now.map((a, i) => <PlanRow key={a.id} label={i === 0 ? 'Now' : ''} activity={a} onOpen={() => goDay(n)} />)}
+          </section>
+        )}
+
         {next ? (
           <section className="today-next">
             <div className="today-next-time"><span className="today-next-kicker">Up next</span><b>{clock(next.start_time)}</b></div>
             <div className="today-next-body">
               <button type="button" className="today-next-title" onClick={() => goDay(n)}>{next.title}</button>
               {(next.city_area || next.place || (next.kind === 'transport' && next.destination)) && <span className="today-next-sub">{next.city_area || next.place || `To ${next.destination}`}</span>}
-              {nextHref && <a className="today-next-map" href={nextHref} target="_blank" rel="noopener noreferrer"><MapPin size={16} /> Directions</a>}
+              <NextNote key={next.id} text={next.notes} />
+              {(hereHref || pinHref || plannedHref) && (
+                <div className="today-next-links">
+                  {hereHref && <a className="today-next-map" href={hereHref} target="_blank" rel="noopener noreferrer"><Navigation size={16} /> Go from here</a>}
+                  {pinHref && <a className="today-next-map" href={pinHref} target="_blank" rel="noopener noreferrer"><MapPin size={16} /> Open in Maps</a>}
+                  {plannedHref && <a className="today-next-route" href={plannedHref} target="_blank" rel="noopener noreferrer" aria-label={`Planned route from ${next.origin}`} title={`Planned route from ${next.origin}`}><Route size={19} /></a>}
+                </div>
+              )}
             </div>
           </section>
         ) : (
           <section className="card stack compact">
             <strong>{plan.length ? 'Nothing else timed today' : 'Nothing planned today'}</strong>
-            <span className="muted tiny">{plan.length ? `${earlier} earlier ${earlier === 1 ? 'item' : 'items'} done.` : 'Add activities from the day page.'}</span>
+            <span className="muted tiny">{plan.length && !earlier ? 'That is the last timed stop.' : plan.length ? `${earlier} earlier ${earlier === 1 ? 'item' : 'items'} done.` : 'Add activities from the day page.'}</span>
             <div className="row end"><Btn onClick={() => goDay(n)}>Open today <ChevronRight size={15} /></Btn></div>
           </section>
         )}
@@ -180,6 +256,7 @@ export function Today(ctx) {
           <h2>{toGo === 1 ? 'Leaving tomorrow' : `${toGo} days to go`}</h2>
           <span className="page-sub">Here is what still needs doing before you go.</span>
         </div>
+        {discussCard}
         {tasksCard}
         {reserveCard}
         {stats}

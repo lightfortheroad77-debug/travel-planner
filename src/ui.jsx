@@ -60,7 +60,7 @@ export function Status({ activity }) {
     <span className="status-line">
       {activity.reservation_status === 'reserved' && <span className="flag good">Reserved</span>}
       {activity.reservation_status === 'to_reserve' && <span className="flag warning">To reserve</span>}
-      {activity.action_needed && <span className="flag warning">Action needed</span>}
+      {activity.action_needed && <span className="flag discuss">To discuss</span>}
     </span>
   );
 }

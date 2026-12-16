@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Plus, Pencil, Trash2, EyeOff, Eye, CalendarDays } from 'lucide-react';
-import { shortDate, dayTitle, tripDays } from './lib.js';
+import { shortDate, dayTitle, tripDays, offsetDate, toDiscuss, firstLine } from './lib.js';
 import { Btn, Field, SectionTitle, Select, Empty, Progress, Modal, Tick, ActionMenu, confirmAsk, useLinger } from './ui.jsx';
 
 const blank = { title: '', notes: '', due_date: '', assignee_id: '', linked_day: '', linked_activity_id: '', completed: false };
@@ -48,6 +48,11 @@ export function Todos(ctx) {
   const normalAuto = auto.filter(t => !t.pref?.hidden);
   const total = normalAuto.length + data.tasks.length;
   const completed = normalAuto.filter(x => x.done).length + data.tasks.filter(x => x.completed).length;
+
+  const discuss = filter === 'open' || filter === 'all' ? toDiscuss(data) : [];
+  async function decided(a) {
+    if (await save('activities', { action_needed: false }, a.id)) toast(`Decided: ${a.title}`, 'info', { label: 'Undo', run: () => save('activities', { action_needed: true }, a.id) });
+  }
 
   async function changeAuto(t, checked) {
     const col = t.source === 'activity' ? 'activities' : 'stays';
@@ -105,6 +110,28 @@ export function Todos(ctx) {
           </button>
         ))}
       </div>
+
+      {discuss.length > 0 && (
+        <section className="stack compact">
+          <h3 className="group-label">To discuss</h3>
+          <div className="group todo-group">
+            {discuss.map(a => {
+              const key = `d-${a.id}`;
+              return (
+                <div className={`group-row top ${leaving[key] ? `row-${leaving[key]}` : ''}`} key={key}>
+                  <Tick on={!!leaving[key]} label={leaving[key] ? `Keep "${a.title}" to discuss` : `Mark "${a.title}" as decided`} onClick={() => linger(key, () => decided(a))} />
+                  <button type="button" className="row-main" onClick={() => a.day_number ? goDay(a.day_number) : setPage('ideas')} title={a.day_number ? `Open Day ${a.day_number}` : 'Open Ideas'}>
+                    <strong className={leaving[key] ? 'strike' : ''}>{a.title}</strong>
+                    {firstLine(a.notes) && <span className="muted small clamp">{firstLine(a.notes)}</span>}
+                    <span className="todo-meta"><span>{a.day_number ? `Day ${a.day_number}, ${shortDate(offsetDate(trip.start_date, a.day_number - 1))}` : 'Idea, no day yet'}</span></span>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+          <p className="muted tiny">Tick one once you have decided. The activity stays in the itinerary.</p>
+        </section>
+      )}
 
       {visibleManual.length > 0 && (
         <section className="stack compact">
@@ -188,7 +215,7 @@ export function Todos(ctx) {
         </section>
       )}
 
-      {!visibleAuto.length && !visibleManual.length && (
+      {!visibleAuto.length && !visibleManual.length && !discuss.length && (
         <Empty
           text={filter === 'open' ? 'Nothing left to do.' : filter === 'hidden' ? 'No hidden reservations.' : 'Nothing here yet.'}
           action={filter !== 'hidden' ? <Btn onClick={() => beginTask(null)}><Plus size={16} /> Add to-do</Btn> : null}

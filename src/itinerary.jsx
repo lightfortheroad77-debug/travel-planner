@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { 
   Plus, Palette, Pencil, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, 
   ArrowLeft, MoreHorizontal, MapPin, Route, CalendarPlus, Copy, Trash2, 
-  Lightbulb, Clock3, LocateFixed, GripVertical, ArrowLeftRight,
+  Lightbulb, MessageCircle, CircleCheck, Clock3, LocateFixed, GripVertical, ArrowLeftRight,
   Utensils, TrainFront, Plane, Car, Bus, Footprints, BedDouble, ShoppingBag, Sparkles, House
 } from 'lucide-react';
 import { 
@@ -260,7 +260,7 @@ function ActivityEditor({ ctx, activity, onClose }) {
       </Field>
 
       <label className="check-row">
-        <input type="checkbox" checked={v.action_needed} onChange={e => update('action_needed', e.target.checked)} /> Action needed
+        <input type="checkbox" checked={v.action_needed} onChange={e => update('action_needed', e.target.checked)} /> To discuss (not decided yet)
       </label>
 
       <Field label="Notes">
@@ -643,6 +643,11 @@ export function Overview(ctx) {
   );
 }
 
+// Menu choice that flags an activity as undecided, or clears the flag.
+const discussItem = ({ save }, a) => a.action_needed
+  ? { label: 'Decided', icon: <CircleCheck size={15} />, onClick: () => save('activities', { action_needed: false }, a.id) }
+  : { label: 'Mark to discuss', icon: <MessageCircle size={15} />, onClick: () => save('activities', { action_needed: true }, a.id) };
+
 export function EventCard({ ctx, event }) {
   const { trip, save, remove, toast } = ctx;
   const [editor, setEditor] = useState(false);
@@ -683,6 +688,7 @@ export function EventCard({ ctx, event }) {
           <DirectionsButton activity={event} />
           <MapButton activity={event} />
           <ActionMenu label={`Options for ${event.title}`} title={event.title} items={[
+            discussItem(ctx, event),
             { label: 'Duplicate', icon: <Copy size={15} />, onClick: duplicate },
             { label: 'Send to Ideas', icon: <Lightbulb size={15} />, onClick: sendIdea },
             { label: 'Delete', icon: <Trash2 size={15} />, danger: true, onClick: del }
@@ -847,6 +853,7 @@ export function Ideas(ctx) {
                 <div className="row">
                   <MapButton activity={a} />
                   <ActionMenu label={`Options for ${a.title}`} title={a.title} items={[
+                    discussItem(ctx, a),
                     { label: 'Delete', icon: <Trash2 size={15} />, danger: true, onClick: async () => { if (await confirmAsk(`Delete "${a.title}"?`)) remove('activities', a); } }
                   ]} />
                 </div>

@@ -17,6 +17,12 @@ export function mapHref(a){const custom=(a.maps_url||'').trim();if(custom){try{c
 // No travel mode is set, so Google Maps picks walking or transit to suit the distance.
 export function stopName(a){const place=(a.place||'').trim();return place||[a.title,a.city_area].map(x=>(x||'').trim()).filter(Boolean).join(', ');}
 export function directionsHref(a){const from=(a.origin||'').trim(),to=stopName(a);if(a.kind==='transport'||!from||!to)return null;return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(from)}&destination=${encodeURIComponent(to)}`;}
+// Directions from wherever the phone is: with no origin in the link, Google Maps starts from the current location.
+export function directionsHereHref(a){const to=(a.kind==='transport'?a.destination:a.place||(a.origin?.trim()?stopName(a):''))||'';return to.trim()?`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(to.trim())}`:null;}
+// Activities marked "To discuss" (stored in the action_needed column), in day order with undated ideas last.
+export function toDiscuss(rows){return rows.activities.filter(a=>a.action_needed).sort((a,b)=>(a.day_number??999)-(b.day_number??999)||eventSort(a,b));}
+// The first line of a note is the one shown on Today.
+export function firstLine(text){return (text||'').split('\n').map(x=>x.trim()).find(Boolean)||'';}
 export function stayBase(date,stays,isLast){let matches=stays.filter(s=>s.check_in<=date&&s.check_out>date);if(isLast&&matches.length===0){const prev=offsetDate(date,-1);matches=stays.filter(s=>s.check_in<=prev&&s.check_out>prev);}return matches.length===1?matches[0].base_city:matches.length>1?'Overlapping stays':'Unassigned';}
 export function dayBase(t,rows,n){const date=offsetDate(t.start_date,n-1);const manual=rows.trip_days.find(d=>d.day_number===n)?.base_city_override;if(manual)return manual;return stayBase(date,rows.stays,n===dayCount(t));}
 export function dayTitle(rows,n){return rows.trip_days.find(d=>d.day_number===n)?.title||`Day ${n}`;}
