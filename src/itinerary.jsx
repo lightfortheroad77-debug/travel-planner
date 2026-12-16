@@ -7,9 +7,9 @@ import {
 } from 'lucide-react';
 import { 
   supabase, blankActivity, clock, dayBase, dayCount, dayTitle, eventSort, 
-  mapHref, offsetDate, parseTime, shortDate, todayIndex, tripDays 
+  directionsHref, offsetDate, parseTime, shortDate, stopName, todayIndex, tripDays 
 } from './lib.js';
-import { ActionMenu, Btn, Field, MapButton, Modal, Select, Status, TimeEntry, SectionTitle, Empty, confirmAsk } from './ui.jsx';
+import { ActionMenu, Btn, DirectionsButton, Field, MapButton, Modal, Select, Status, TimeEntry, SectionTitle, Empty, confirmAsk } from './ui.jsx';
 
 const toneColors = { none: '', blue: 'tone-blue', green: 'tone-green', pink: 'tone-pink', amber: 'tone-amber', purple: 'tone-purple' };
 const reservationOptions = [{ value: 'none', label: 'Not needed' }, { value: 'to_reserve', label: 'To reserve' }, { value: 'reserved', label: 'Reserved' }];
@@ -199,6 +199,15 @@ function ActivityEditor({ ctx, activity, onClose }) {
     }
   }
 
+  // The stop just before this one, offered as a one-tap start for directions.
+  // Nothing is offered after a transport card, which already covers the trip here.
+  const sameDay = ctx.data.activities.filter(a => a.id !== activity.id && a.day_number !== null && String(a.day_number) === String(v.day_number));
+  const before = [...sameDay, { ...activity, start_time: v.start_time || null }]
+    .map(a => ({ ...a, start_time: a.start_time ? clock(a.start_time) : null })).sort(eventSort);
+  const prev = before[before.findIndex(a => a.id === activity.id) - 1];
+  const prevStop = prev && !isTransportEvent(prev) ? stopName(prev) : '';
+  const goingTo = stopName(v);
+
   const dayOptions = [
     { value: 'ideas', label: 'No day yet (Ideas)' },
     ...tripDays(trip).map(d => ({ value: String(d.n), label: `Day ${d.n} · ${dayTitle(ctx.data, d.n)}` }))
@@ -229,7 +238,17 @@ function ActivityEditor({ ctx, activity, onClose }) {
           <Field label="To"><input value={v.destination} onChange={e => update('destination', e.target.value)} placeholder="e.g. Kyoto Station" /></Field>
         </div>
       ) : (
-        <Field label="Place or address"><input value={v.place} onChange={e => update('place', e.target.value)} /></Field>
+        <>
+          <Field label="Place or address"><input value={v.place} onChange={e => update('place', e.target.value)} placeholder="e.g. Itoya Ginza" /></Field>
+          <div className="directions-field">
+            <Field label="Directions from (optional)" help={v.origin.trim() && goingTo ? `Opens Google Maps from ${v.origin.trim()} to ${goingTo}.${v.place.trim() ? '' : ' Fill in the place above if Maps finds the wrong spot.'}` : undefined}>
+              <input value={v.origin} onChange={e => update('origin', e.target.value)} placeholder="Where you are coming from" />
+            </Field>
+            {prevStop && v.origin.trim() !== prevStop && (
+              <button type="button" className="text-button" onClick={() => update('origin', prevStop)}><Route size={16} /> Use previous stop: {prevStop}</button>
+            )}
+          </div>
+        </>
       )}
 
       <Field label="Google Maps link (optional)">
@@ -556,7 +575,10 @@ export function Overview(ctx) {
                                 </span>
                                 <Status activity={e} />
                               </div>
-                              <MapButton activity={e} />
+                              <div className="event-links">
+                                <DirectionsButton activity={e} />
+                                <MapButton activity={e} />
+                              </div>
                             </div>
                           );
                         })}
@@ -625,6 +647,7 @@ export function EventCard({ ctx, event }) {
   const { trip, save, remove, toast } = ctx;
   const [editor, setEditor] = useState(false);
   const isTrans = isTransportEvent(event);
+  const directions = directionsHref(event);
 
   async function sendIdea() {
     await save('activities', { day_number: null }, event.id);
@@ -657,6 +680,7 @@ export function EventCard({ ctx, event }) {
         </button>
 
         <div className="event-actions">
+          <DirectionsButton activity={event} />
           <MapButton activity={event} />
           <ActionMenu label={`Options for ${event.title}`} title={event.title} items={[
             { label: 'Duplicate', icon: <Copy size={15} />, onClick: duplicate },
@@ -666,7 +690,13 @@ export function EventCard({ ctx, event }) {
         </div>
       </div>
 
-      {isTrans && !editor && (event.origin || event.destination) && (
+      {directions && !editor && (
+        <div className="event-route muted tiny">
+          {event.origin} to {stopName(event)}
+        </div>
+      )}
+
+      {isTrans && !directions && !editor && (event.origin || event.destination) && (
         <div className="event-route muted tiny">
           {event.origin || 'Start not set'} to {event.destination || 'destination not set'}
         </div>

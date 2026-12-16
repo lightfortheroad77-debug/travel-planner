@@ -321,6 +321,11 @@ input[type=checkbox]:disabled{opacity:.5}
 .event-notes{font-size:.86rem;color:var(--ink-3);white-space:pre-line;line-height:1.45}
 .event-actions{display:flex;align-items:flex-start;gap:0;flex-shrink:0}
 .event-route{padding-left:56px}
+.event-links{display:flex}
+.event-links .icon-button{min-width:38px}
+.directions-field{display:flex;flex-direction:column;align-items:stretch;gap:2px}
+.directions-field .text-button{align-self:flex-start;text-align:left;min-height:var(--tap);margin-left:-6px}
+.directions-field .text-button svg{flex-shrink:0}
 .time-edit-row{display:flex;gap:10px;align-items:center;font-size:.86rem}
 .time-edit-row input{width:92px!important;min-width:92px!important}
 .time-edit-row>span{flex:1;min-width:0}

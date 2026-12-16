@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MoreHorizontal, MapPin, Route, X, Check } from 'lucide-react';
-import { mapHref, clock, parseTime } from './lib.js';
+import { mapHref, directionsHref, clock, parseTime } from './lib.js';
 
 export function Field({ label, children, help }) {
   return <label className="field"><span>{label}</span>{children}{help && <small className="muted">{help}</small>}</label>;
@@ -63,6 +63,14 @@ export function Status({ activity }) {
       {activity.action_needed && <span className="flag warning">Action needed</span>}
     </span>
   );
+}
+
+// Route to a normal activity from the stop before. Sits beside MapButton, so a card can show both.
+export function DirectionsButton({ activity }) {
+  const href = directionsHref(activity);
+  if (!href) return null;
+  const label = `Directions to ${activity.title} from ${activity.origin}`;
+  return <a className="icon-button" href={href} target="_blank" rel="noopener noreferrer" aria-label={label} title={label}><Route size={19} /></a>;
 }
 
 export function MapButton({ activity }) {

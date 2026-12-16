@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { MapPin, Route, ChevronRight, Plus } from 'lucide-react';
-import { todayIndex, dayCount, dayBase, dayTitle, shortDate, offsetDate, eventSort, clock, mapHref, money } from './lib.js';
-import { Btn, Status, Tick, useLinger } from './ui.jsx';
+import { todayIndex, dayCount, dayBase, dayTitle, shortDate, offsetDate, eventSort, clock, mapHref, directionsHref, money } from './lib.js';
+import { Btn, DirectionsButton, Status, Tick, useLinger } from './ui.jsx';
 import { committedOf, paidOf, owedOf } from './expenses.jsx';
 
 // Current date and time in the trip's time zone.
@@ -20,6 +20,7 @@ function PlanRow({ label, activity, onOpen }) {
         <span className="today-row-time">{label}</span>
         <span className="today-row-text"><strong>{activity.title}</strong><Status activity={activity} /></span>
       </button>
+      <DirectionsButton activity={activity} />
       {href && <a className="icon-button" href={href} target="_blank" rel="noopener noreferrer" aria-label={`Open ${activity.title} in Google Maps`}>{activity.kind === 'transport' ? <Route size={18} /> : <MapPin size={18} />}</a>}
     </div>
   );
@@ -101,7 +102,7 @@ export function Today(ctx) {
   const rest = plan.filter(a => a !== next && (!a.start_time || clock(a.start_time) >= time));
   const earlier = plan.length - rest.length - (next ? 1 : 0);
   const stay = data.stays.find(s => s.check_in <= date && s.check_out > date);
-  const nextHref = next ? mapHref(next) : null;
+  const nextHref = next ? directionsHref(next) || mapHref(next) : null;
 
   const reserveCard = toReserve.length > 0 && (
     <section className="card today-list">
