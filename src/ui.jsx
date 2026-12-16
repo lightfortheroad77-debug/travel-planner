@@ -79,28 +79,65 @@ export function MapButton({ activity }) {
   return <a className="icon-button" href={href} target="_blank" rel="noopener noreferrer" aria-label="Open in Google Maps" title="Open in Google Maps">{activity.kind === 'transport' ? <Route size={19} /> : <MapPin size={19} />}</a>;
 }
 
-// Sideways swipes on a phone. `onSwipe` gets 1 for a swipe left (forwards) and -1 for a swipe right (back).
-// Ignored: mostly vertical moves, slow drags, swipes from the screen edge (the phone's own back gesture),
-// rows that scroll sideways themselves, text fields, and any time an edit form is open.
-export function useSwipe(onSwipe) {
-  const start = useRef(null);
-  return {
-    onTouchStart: e => {
+// Sideways swipes on a phone, anywhere on the page while the calling view is open.
+// `onSwipe` gets 1 for a swipe left (forwards) and -1 for a swipe right (back); `canGo(step)` says if there is
+// anywhere to go. The element in `ref` follows the finger. Once a move is clearly sideways we hold the page still,
+// because iPhones otherwise start scrolling on the slight up or down drift of a thumb.
+// Ignored: swipes from the left edge (the phone's own back gesture), rows that scroll sideways themselves,
+// the top and bottom bars, text fields, and any time an edit form or pop-up is open.
+export function useSwipe(ref, onSwipe, canGo) {
+  const latest = useRef({});
+  latest.current = { onSwipe, canGo };
+  useEffect(() => {
+    let s = null;
+    const settle = () => {
+      const el = ref.current;
+      if (!el || !el.style.transform) return;
+      el.style.transition = 'transform .18s ease-out';
+      el.style.transform = '';
+      setTimeout(() => { el.style.transition = ''; }, 200);
+    };
+    const down = e => {
+      if (s) { s = null; settle(); }
       const t = e.touches[0];
-      const blocked = e.touches.length > 1 || t.clientX < 24 || t.clientX > window.innerWidth - 24
-        || e.target.closest?.('.day-strip,input,textarea,select,.modal-backdrop') || document.querySelector('.inline-editor,.modal-backdrop');
-      start.current = blocked ? null : { x: t.clientX, y: t.clientY, at: Date.now() };
-    },
-    onTouchMove: e => { if (e.touches.length > 1) start.current = null; },
-    onTouchCancel: () => { start.current = null; },
-    onTouchEnd: e => {
-      const s = start.current, t = e.changedTouches[0];
-      start.current = null;
-      if (!s || !t) return;
-      const dx = t.clientX - s.x, dy = t.clientY - s.y;
-      if (Math.abs(dx) >= 60 && Math.abs(dx) > Math.abs(dy) * 2 && Date.now() - s.at < 700) onSwipe(dx < 0 ? 1 : -1);
-    }
-  };
+      if (e.touches.length > 1 || t.clientX < 20) return;
+      if (e.target.closest?.('.day-strip,.topbar,.bottom-nav,.snackbars,input,textarea,select,.modal-backdrop')) return;
+      if (document.querySelector('.inline-editor,.modal-backdrop')) return;
+      s = { x: t.clientX, y: t.clientY, dx: 0, at: Date.now(), sideways: false };
+    };
+    const move = e => {
+      if (!s) return;
+      if (e.touches.length > 1) { s = null; settle(); return; }
+      const t = e.touches[0], dx = t.clientX - s.x, dy = t.clientY - s.y;
+      if (!s.sideways) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < 8) return;
+        if (Math.abs(dx) <= Math.abs(dy)) { s = null; return; }
+        s.sideways = true;
+      }
+      if (e.cancelable) e.preventDefault();
+      s.dx = dx;
+      if (ref.current) ref.current.style.transform = `translateX(${Math.round(dx * (latest.current.canGo(dx < 0 ? 1 : -1) ? 0.7 : 0.15))}px)`;
+    };
+    // A quick flick needs less distance than a slow drag.
+    const up = () => {
+      const g = s;
+      s = null;
+      if (!g?.sideways) return;
+      const step = g.dx < 0 ? 1 : -1, far = Math.abs(g.dx);
+      if (far >= (Date.now() - g.at < 300 ? 30 : 60) && latest.current.canGo(step)) latest.current.onSwipe(step);
+      else settle();
+    };
+    document.addEventListener('touchstart', down, { passive: true });
+    document.addEventListener('touchmove', move, { passive: false });
+    document.addEventListener('touchend', up);
+    document.addEventListener('touchcancel', up);
+    return () => {
+      document.removeEventListener('touchstart', down);
+      document.removeEventListener('touchmove', move);
+      document.removeEventListener('touchend', up);
+      document.removeEventListener('touchcancel', up);
+    };
+  }, [ref]);
 }
 
 // Round tick for "mark this done" rows.

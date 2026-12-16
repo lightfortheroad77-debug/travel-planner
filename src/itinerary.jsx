@@ -729,13 +729,12 @@ export function DayView(ctx) {
 
   // Swipe between days. The new day slides in from the side you are heading towards.
   const [slide, setSlide] = useState('');
-  const swipe = useSwipe(step => {
-    const to = n + step;
-    if (editingNote || to < 1 || to > dayCount(trip)) return;
+  const pageRef = useRef(null);
+  useSwipe(pageRef, step => {
     setSlide(step > 0 ? 'slide-next' : 'slide-prev');
-    setDay(to);
+    setDay(n + step);
     window.scrollTo({ top: 0 });
-  });
+  }, step => !editingNote && n + step >= 1 && n + step <= dayCount(trip));
   const pick = to => { setSlide(''); setDay(to); };
 
   // Keep the chosen day in view in the strip.
@@ -760,7 +759,7 @@ export function DayView(ctx) {
   }
 
   return (
-    <div className="stack spacious page-narrow day-view" {...swipe}>
+    <div className="stack spacious page-narrow day-view">
       <div className="day-nav">
         <button type="button" className="text-button" onClick={() => setPage('overview')}>
           <ChevronLeft size={18} /> Itinerary
@@ -784,7 +783,7 @@ export function DayView(ctx) {
         ))}
       </div>
 
-      <div key={n} className={`stack spacious ${slide}`}>
+      <div key={n} ref={pageRef} className={`stack spacious ${slide}`}>
       <div className={`day-hero ${toneColors[current?.color || 'none']}`}>
         <span className="day-badge static" aria-hidden="true">{n}</span>
         <div>
