@@ -9,7 +9,7 @@ import {
   supabase, blankActivity, clock, dayBase, dayCount, dayTitle, eventSort, 
   directionsHref, offsetDate, parseTime, routeEnd, shortDate, stopName, todayIndex, tripDays 
 } from './lib.js';
-import { ActionMenu, Btn, DirectionsButton, Field, MapButton, Modal, Select, Status, TimeEntry, SectionTitle, Empty, confirmAsk } from './ui.jsx';
+import { ActionMenu, Btn, DirectionsButton, Field, MapButton, Modal, Select, Status, TimeEntry, SectionTitle, Empty, confirmAsk, useSwipe } from './ui.jsx';
 
 const toneColors = { none: '', blue: 'tone-blue', green: 'tone-green', pink: 'tone-pink', amber: 'tone-amber', purple: 'tone-purple' };
 const reservationOptions = [{ value: 'none', label: 'Not needed' }, { value: 'to_reserve', label: 'To reserve' }, { value: 'reserved', label: 'Reserved' }];
@@ -727,6 +727,24 @@ export function DayView(ctx) {
 
   useEffect(() => { setAdding(false); setEditingNote(false); }, [n]);
 
+  // Swipe between days. The new day slides in from the side you are heading towards.
+  const [slide, setSlide] = useState('');
+  const swipe = useSwipe(step => {
+    const to = n + step;
+    if (editingNote || to < 1 || to > dayCount(trip)) return;
+    setSlide(step > 0 ? 'slide-next' : 'slide-prev');
+    setDay(to);
+    window.scrollTo({ top: 0 });
+  });
+  const pick = to => { setSlide(''); setDay(to); };
+
+  // Keep the chosen day in view in the strip.
+  const stripRef = useRef(null);
+  useEffect(() => {
+    const strip = stripRef.current, on = strip?.querySelector('.active');
+    if (on) strip.scrollTo({ left: on.offsetLeft - strip.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2, behavior: 'smooth' });
+  }, [n]);
+
   async function saveNote() {
     const { error } = await supabase.from('trip_days').upsert({
       trip_id: trip.id,
@@ -742,30 +760,31 @@ export function DayView(ctx) {
   }
 
   return (
-    <div className="stack spacious page-narrow">
+    <div className="stack spacious page-narrow day-view" {...swipe}>
       <div className="day-nav">
         <button type="button" className="text-button" onClick={() => setPage('overview')}>
           <ChevronLeft size={18} /> Itinerary
         </button>
         <div className="row compact">
-          <button type="button" className="icon-button" disabled={n === 1} onClick={() => setDay(n - 1)} aria-label="Previous day" title="Previous day">
+          <button type="button" className="icon-button" disabled={n === 1} onClick={() => pick(n - 1)} aria-label="Previous day" title="Previous day">
             <ChevronLeft size={21} />
           </button>
-          <button type="button" className="icon-button" disabled={n === dayCount(trip)} onClick={() => setDay(n + 1)} aria-label="Next day" title="Next day">
+          <button type="button" className="icon-button" disabled={n === dayCount(trip)} onClick={() => pick(n + 1)} aria-label="Next day" title="Next day">
             <ChevronRight size={21} />
           </button>
         </div>
       </div>
 
-      <div className="day-strip">
+      <div className="day-strip" ref={stripRef}>
         {days.map(d => (
-          <button key={d.n} className={`${n === d.n ? 'active' : ''} ${todayIndex(trip) === d.n ? 'is-today' : ''}`} onClick={() => setDay(d.n)} aria-current={n === d.n ? 'true' : undefined}>
+          <button key={d.n} className={`${n === d.n ? 'active' : ''} ${todayIndex(trip) === d.n ? 'is-today' : ''}`} onClick={() => pick(d.n)} aria-current={n === d.n ? 'true' : undefined}>
             <strong>Day {d.n}</strong>
             <span>{shortDate(d.date)}</span>
           </button>
         ))}
       </div>
 
+      <div key={n} className={`stack spacious ${slide}`}>
       <div className={`day-hero ${toneColors[current?.color || 'none']}`}>
         <span className="day-badge static" aria-hidden="true">{n}</span>
         <div>
@@ -806,6 +825,7 @@ export function DayView(ctx) {
       {!current?.notes && !editingNote && (
         <Btn className="subtle-action" onClick={() => { setEditingNote(true); setNote(''); }}><Plus size={16} /> Add notes for the day</Btn>
       )}
+      </div>
     </div>
   );
 }

@@ -79,6 +79,30 @@ export function MapButton({ activity }) {
   return <a className="icon-button" href={href} target="_blank" rel="noopener noreferrer" aria-label="Open in Google Maps" title="Open in Google Maps">{activity.kind === 'transport' ? <Route size={19} /> : <MapPin size={19} />}</a>;
 }
 
+// Sideways swipes on a phone. `onSwipe` gets 1 for a swipe left (forwards) and -1 for a swipe right (back).
+// Ignored: mostly vertical moves, slow drags, swipes from the screen edge (the phone's own back gesture),
+// rows that scroll sideways themselves, text fields, and any time an edit form is open.
+export function useSwipe(onSwipe) {
+  const start = useRef(null);
+  return {
+    onTouchStart: e => {
+      const t = e.touches[0];
+      const blocked = e.touches.length > 1 || t.clientX < 24 || t.clientX > window.innerWidth - 24
+        || e.target.closest?.('.day-strip,input,textarea,select,.modal-backdrop') || document.querySelector('.inline-editor,.modal-backdrop');
+      start.current = blocked ? null : { x: t.clientX, y: t.clientY, at: Date.now() };
+    },
+    onTouchMove: e => { if (e.touches.length > 1) start.current = null; },
+    onTouchCancel: () => { start.current = null; },
+    onTouchEnd: e => {
+      const s = start.current, t = e.changedTouches[0];
+      start.current = null;
+      if (!s || !t) return;
+      const dx = t.clientX - s.x, dy = t.clientY - s.y;
+      if (Math.abs(dx) >= 60 && Math.abs(dx) > Math.abs(dy) * 2 && Date.now() - s.at < 700) onSwipe(dx < 0 ? 1 : -1);
+    }
+  };
+}
+
 // Round tick for "mark this done" rows.
 export function Tick({ on, label, ...rest }) {
   // "pop" plays only when the tick turns on while you watch, not for ticks already on at page load.
